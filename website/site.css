@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #faf9f4;
   --ui: #f1f1e9;
   --ink: #182c2b;
@@ -1045,6 +1046,36 @@ pre {
   article p:first-of-type {
     font-size: 17px;
   }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0d1e1b;
+    --ui: #19342d;
+    --ink: #edf5ef;
+    --dim: #b3c8bf;
+    --line: #38564c;
+    --green: #92e5be;
+  }
+  ::selection { background: #305d50; color: white; }
+  .skip, .secondary:hover, .controls, .feedback, #search, #results, .meters b {
+    background: var(--ui);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .primary { color: #0d3026; }
+  .secondary { border-color: #5d8073; }
+  #bench {
+    background: radial-gradient(#40605777 0.9px, transparent 1px) center/15px 15px, #102823;
+    border-color: var(--line);
+  }
+  .controls > div { background: var(--bg); }
+  .controls [aria-pressed='true'], .manual [aria-current], p code {
+    background: #26493f;
+    color: #bbf2d7;
+  }
+  .meters, .about section p { color: #c9dcd3; }
+  p.note { background: #3c3021; color: #ffe5bd; }
 }
 @media print {
   header,

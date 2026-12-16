@@ -1,0 +1,105 @@
+/* Browser-only overrides. Physical devices and signal readouts keep their own
+   colours; a change of OS appearance must not remount a running worker. */
+:root { color-scheme: light dark; }
+.tb-app .control-row .firmware-file {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+.tb-app .firmware-file small { font-size: 11px; color: var(--muted); }
+.tb-app .canvas-area .svelte-flow__attribution { background: #1e4039; }
+.tb-app .svelte-flow__attribution a { color: #c2e6d6; }
+.tb-app .dock nav button small { color: inherit; }
+.tb-app .workbench .switch-circuit {
+  width: min(490px, 94vw);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(16px, 4vw, 26px);
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 20px 60px #03171440;
+}
+.switch-circuit::backdrop { background: #031b19a6; }
+.switch-circuit h2 { font-size: 19px; margin: 0 0 12px; }
+.switch-circuit p { margin: 5px 0; }
+.switch-circuit p + p { color: var(--muted); font-size: 13px; }
+.switch-circuit form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.tb-app .switch-circuit button { min-height: 38px; font-size: 13px; }
+@media (max-width: 500px) {
+  .switch-circuit form { flex-direction: column-reverse; }
+  .tb-app .switch-circuit button { min-height: 44px; }
+}
+@media (prefers-color-scheme: light) {
+  .tb-app .canvas-area, .tb-app .canvas-area .svelte-flow {
+    --xy-background-color: #e8eee7;
+    --xy-background-color-default: #e8eee7;
+    --grid-dot: #a8bdb1;
+    background-color: #e8eee7;
+  }
+  .tb-app .svelte-flow__edge-path { filter: brightness(.64) saturate(1.4); }
+  .tb-app .canvas-area .svelte-flow__attribution { background: #e8eee7; }
+  .tb-app .svelte-flow__attribution a { color: #35574b; }
+  .tb-app .module { box-shadow: 0 3px 8px #112e2821; }
+  .tb-app .dock nav, .tb-app .canvas-foot:not(.error) { background: #e6eee8; color: #35574b; }
+  .tb-app .canvas-foot:not(.error) > span:first-child { color: #145041; }
+  .tb-app .dock nav button { color: #375a50; }
+  .tb-app .dock nav button.active { color: #10483b; border-bottom-color: #d65b19; }
+  .tb-app .dock nav button:hover:not(:disabled) { background: #d6e6dc; color: #0b3a30; }
+  .tb-app .workbench .switch-circuit, .tb-app .page-heading dialog {
+    color-scheme: light;
+    --panel: #fffef9;
+    --ink: #173b35;
+    --muted: #496861;
+    --line: #b7ccc3;
+    --accent: #006b57;
+  }
+  .tb-app .switch-circuit button, .tb-app .page-heading dialog :is(input,select) {
+    background: #fff;
+    color: #173b35;
+    border-color: #b7ccc3;
+  }
+  .tb-app .switch-circuit button:hover:not(:disabled) { background: #edf5ed; }
+  .tb-app :is(.switch-circuit, .page-heading dialog) button.primary { background: #006b57; color: white; }
+  .tb-app :is(.switch-circuit, .page-heading dialog) button.primary:hover:not(:disabled) { background: #014c41; color: white; }
+  .tb-app .page-heading dialog p { color: #375a50; }
+  .tb-app .page-heading dialog [role='alert'] { color: #a33820; }
+}
+@media (prefers-color-scheme: dark) {
+  :root body.tb-app { background: #0c1c19; }
+  .tb-app :is(.mast,.page-heading,.page-foot,.control-row,.project-actions,.canvas-bar,.first-lab,.demo-hint) {
+    color-scheme: dark;
+    --ink: #edf5ef;
+    --muted: #b1c9bf;
+    --accent: #97e6c3;
+    --line: #38544c;
+    --green: #97e6c3;
+    color: var(--ink);
+  }
+  .tb-app :is(.mast,.control-row,.project-actions,.canvas-bar) { background: #172c28; }
+  .tb-app .workbench { border-color: #3b554d; }
+  .tb-app .mast .identity strong { color: var(--ink); }
+  .tb-app .mast :is(.identity,.mast-sep), .tb-app .control-row .field > span,
+  .tb-app .control-row .lab-title, .tb-app .canvas-bar .label, .tb-app .project-actions .eyebrow { color: var(--muted); }
+  .tb-app :is(.mast,.page-heading,.control-row,.canvas-bar,.project-actions,.first-lab)
+    :is(button,select,summary,.file-btn,input:not([type='checkbox'])):not(.primary,.browse,.save:enabled),
+  .tb-app .control-row .bin[open] input {
+    background: #203b35;
+    border-color: #47695f;
+    color: #edf5ef;
+  }
+  .tb-app :is(.mast,.page-heading,.control-row,.canvas-bar,.project-actions,.first-lab)
+    :is(button:enabled,select,summary,.file-btn):not(.primary,.browse,.save):hover,
+  .tb-app :is(.page-heading .lab-links,.first-lab) a:hover { background: #30584c; color: white; }
+  .tb-app .mast .mode-pill, .tb-app .first-lab, .tb-app .demo-hint {
+    color: #d0f2e1;
+    background: #1c3931;
+    border-color: #406655;
+  }
+  .tb-app .first-lab :is(.lab-path, .lab-path b, kbd), .tb-app .lab-links a, .tb-app .first-lab a {
+    color: #a0efca;
+    border-color: #527965;
+  }
+  .tb-app .page-heading dialog { --panel: #152c27; }
+}

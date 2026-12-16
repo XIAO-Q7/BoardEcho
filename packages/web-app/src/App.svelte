@@ -162,7 +162,7 @@
       } else {
         // Only bundled IDs, never caller-supplied resource URLs. Isolate saved lab edits.
         entry = findSample(url.searchParams.get('demo') ?? '');
-        host = new BrowserWorkerHost(entry ? `twinbench:demo:${entry.id}:` : undefined);
+        host = new BrowserWorkerHost();
         const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
         if (nav?.serverTiming.some((s) => s.name === 'boardecho-bridge' || s.name === 'twinbench-bridge')) connect = true;
       }
@@ -172,8 +172,19 @@
       host?.dispose();
     };
   });
-  async function readCircuit(target: Target) {
-    if (host instanceof BrowserWorkerHost) return host.circuit(target);
+  function setDemoScope(id: string, switched: boolean) {
+    if (!(host instanceof BrowserWorkerHost)) return;
+    host.setDemo(id);
+    // Only record bundled ids, never file names or firmware. Leave the plain
+    // workbench URL alone on startup, even if it uses the default sample.
+    if (!switched) return;
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('demo', id);
+    else url.searchParams.delete('demo');
+    history.replaceState(history.state, '', url);
+  }
+  async function readCircuit(target: Target, demo?: string) {
+    if (host instanceof BrowserWorkerHost) return host.circuit(target, demo);
     const w = await bridge?.api<Workspace>('workspace');
     return w?.circuit?.target === target ? { ...w.circuit, layout: w.layout } : null;
   }
@@ -370,6 +381,7 @@
                   : undefined}
                 initialTarget={ws?.config.board ?? entry?.target ?? 'stm32f429zi'}
                 initialDemo={entry?.id}
+                setDemoScope={host instanceof BrowserWorkerHost ? setDemoScope : undefined}
                 {readCircuit}
                 onOpenBuildConfig={bridge ? buildSettings : undefined}
               />{/key}{/if}

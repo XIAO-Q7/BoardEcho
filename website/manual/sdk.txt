@@ -3,6 +3,7 @@
 ## device 器件用 C 写 || Model hardware in C
 [Part SDK](parts.html) 把器件编译成 `.part.wasm`。模块有端口、状态和仿真定时器。即使没有打开面板，接到电路里的器件也要按虚拟时间工作。 || The [Part SDK](parts.html) compiles a device to `.part.wasm`. A part has pins, state and timers. It keeps working in simulated time even when no panel is open.
 从 `Part-SDK.zip` 的 `part-sdk/` 开始，或用下一章提供的[编码器文件](parts.html#files)。需要模拟 SPI 或 I²C 器件时，先看[总线模型](devices.html)。 || Start in `part-sdk/` inside `Part-SDK.zip`, or use the [encoder files](parts.html#files) in the next chapter. For SPI and I²C, see [bus models](devices.html).
+准备自己写器件时，从[外接器件建模与验收](modeling.html)开始。先选一条可验证的路径，再写代码。 || For a new device, start with [Modelling and validating a part](modeling.html). Choose a testable path before writing code.
 ## panel 工具用 JavaScript 写 || Write a workbench tool in JavaScript
 [Tool SDK](tools.html) 加载单文件 ES 模块，可注册面板、命令和引脚菜单。`Tool-SDK.zip` 带类型声明和示例。先从一个能显示执行位置的面板做起，不用编译工作台。 || The [Tool SDK](tools.html) accepts a single ES module that registers panels, commands or pin menus. `Tool-SDK.zip` includes type declarations and samples. Start with a position display without rebuilding the workbench.
 ## none 什么时候两套都不用 || When neither is needed
@@ -13,7 +14,7 @@
 ## files 先跑预编译版本 || Start with the prebuilt files
 从 Part SDK 的 `encoder/` 取文件，或下载：[quadrature.part.wasm](../kit/part-sdk/encoder/quadrature.part.wasm)、[decoder.elf](../kit/part-sdk/encoder/decoder.elf)、[normal.json](../kit/part-sdk/encoder/normal.json)、[swap.json](../kit/part-sdk/encoder/swap.json)、[open.json](../kit/part-sdk/encoder/open.json)、[case.json](../kit/part-sdk/encoder/case.json)。 || Use the SDK’s `encoder/` directory or download [quadrature.part.wasm](../kit/part-sdk/encoder/quadrature.part.wasm), [decoder.elf](../kit/part-sdk/encoder/decoder.elf), [normal.json](../kit/part-sdk/encoder/normal.json), [swap.json](../kit/part-sdk/encoder/swap.json), [open.json](../kit/part-sdk/encoder/open.json) and [case.json](../kit/part-sdk/encoder/case.json).
 1. 打开[工作台](../lab/)，选择 F429。点 **+ .part.wasm**，加载 `quadrature.part.wasm`。这一步注册器件类型，还没接线。 || Open the [workbench](../lab/) and select F429. Use **+ .part.wasm** to load `quadrature.part.wasm`. This registers a type; it doesn't connect the pins yet.
-2. **Import circuit** 选择 `normal.json`。A 接 PD0，B 接 PD1。**Load firmware** 选 `decoder.elf`，点 **Run**。 || Use **Import circuit** with `normal.json`. A connects to PD0 and B to PD1. Choose `decoder.elf` under **Load firmware** and click **Run**.
+2. **导入电路** 选择 `normal.json`。A 接 PD0，B 接 PD1。**打开本地固件** 选 `decoder.elf`，点 **运行**。 || Use **Import circuit** with `normal.json`. A connects to PD0 and B to PD1. Choose `decoder.elf` under **Open local firmware** and click **Run**.
 3. 打开 UART 看 USART1。先点 **CW**，等这一步走完再点 **CCW**。绿灯、蓝灯依次亮起，串口得到 `R+-`。`R` 是启动标记。 || Open UART and watch USART1. Click **CW**, wait for the step to finish, then **CCW**. Expect green followed by blue, and `R+-` in the console. The `R` marks startup.
 暂停后只换接线，重新加载同一个 ELF。换成 `swap.json` 应读到 `R-+`。用 `open.json` 断开 B，相同操作只有 `R`。如果三次都一样，先看当前加载的接线有没有更新。 || Pause, replace just the circuit, and reload the same ELF. With `swap.json` expect `R-+`. With B disconnected in `open.json`, expect just `R`. If all three results look alike, check that the new wiring actually took effect.
 ## build 改一次脉冲间隔 || Change the pulse spacing
@@ -39,6 +40,7 @@ node tools/experiment.mjs part-sdk/encoder/case.json --firmware part-sdk/encoder
 
 # devices I²C 与 SPI 器件 || I²C and SPI devices
 先确认固件用的地址、接线和传输模式，再看器件返回的内容。以下是配套示例覆盖的功能，具体型号尚未经过用户实板验证。 || Check addresses, wiring and transfer modes before interpreting a reply. These are the behaviours covered by the examples. The specific models have not been verified by users on physical devices.
+想自己增加一个型号？参照[器件建模流程](modeling.html)和[时序示例](modeling.html#timing)，记录测量条件与已知差异。 || Adding a part? Follow the [modelling workflow](modeling.html) and [timing example](modeling.html#timing) to record conditions and discrepancies.
 ## lcd 用 LCD1602 查第一笔写入 || Trace the first LCD write
 在 HTTPS 或 localhost 打开 F429 工作台。LCD1602 和 BME280 已随网页加载。导入 `part-sdk/devices/lcd1602.normal.json`，加载同目录的 `lcd1602.elf`。在运行前采集 PD0 和 PD1，按 I²C 解码。 || Open the F429 workbench on HTTPS or localhost. LCD1602 and BME280 ship with the browser build. Import `part-sdk/devices/lcd1602.normal.json` and load `lcd1602.elf` from the same folder. Capture PD0 and PD1 as I²C before starting.
 PD0 是 SCL，PD1 是 SDA，两线使用开漏和上拉。画面空白时，先看 `0x27` 是否应答，再看四位写入次序和背光。断开 SCL 的示例保留同一固件，预期不再成功。 || PD0 is SCL and PD1 is SDA. Both use open-drain signalling and pull-ups. For a blank screen, check the ACK at `0x27`, then the four-bit write sequence and backlight. The open-clock control keeps the firmware unchanged and should fail.

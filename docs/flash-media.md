@@ -5,7 +5,7 @@
 | Action | Result |
 |---|---|
 | Reset | Rebuild the current board at position zero with committed Flash. Not a CPU snapshot. |
-| Save experiment → Include Flash changes | Browser, built-in STM32 only. `.tb.json` v2 with current storage, not the input recording. Embedding firmware is a separate, optional choice. Open experiment verifies the matching build, firmware and Flash in an independent worker. |
+| Export experiment → Include Flash changes | Browser, built-in STM32 only. `.tb.json` v2 with current storage, not the input recording. Embedding firmware is a separate, optional choice. Open experiment verifies the matching build, firmware and Flash in an independent worker. |
 | Debug & Inspect → Flash map → Export Flash changes | Download `.tbflash.json`. Reload the identical source image and use Import Flash to restore. For ESP32-S3 use Flash boot with the original ROM, same NOR base image, profile and chip recipe. ROMs are never bundled. RAM ELF has no NOR. |
 | Reflash firmware | STM32: overlay only physical ELF load spans, HEX records or BIN bytes from the currently loaded image. Other bytes, including holes in a sparse image, survive. This is a virtual programmer operation, not a guest write. An S3 NOR image covers the medium: use Factory restore instead. |
 | Erase unit | Restore **one entire physical** F4 sector, U5 page or writable NOR sector to FF. Check the address; this can erase executable code. Protected units are refused. Use Factory restore to recover. |

@@ -16,5 +16,5 @@ End-to-end example showing how to combine a custom **Chip Pack** (`stm32f407vg.c
 
 1. Click **`+ .chip.toml`** and import `stm32f407vg.chip.toml`.
 2. In the Circuit Canvas toolbar, click **`+ .part.wasm`** and import `pulse_counter.part.wasm`.
-3. Click **Import circuit** and select `circuit.json`, then click **Validate & Save**.
-4. Build firmware (`make`) and click **Load firmware** → `extensions-pulse-counter.elf`, then click **Run** (select `usart2` in the UART tab).
+3. Click **Import circuit** and select `circuit.json`, then click **Save circuit**.
+4. Build firmware (`make`) and click **Open local firmware** → `extensions-pulse-counter.elf`, then click **Run** (select `usart2` in the UART tab).

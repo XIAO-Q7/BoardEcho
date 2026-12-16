@@ -39,7 +39,7 @@ npm run dev
 ## load 选板和镜像 || Pick a target and image
 1. 进[工作台](../lab/)，暂停当前程序。用 **Target board** 选择对应型号。先跑一次同型号的[内置示例](samples.html)，确认浏览器和工作台正常。 || Open the [workbench](../lab/), pause execution and select **Target board**. Run a [built-in example](samples.html) for that target to check the setup.
 2. 核对接线。示例板上的 LD1 不一定接在你程序使用的脚上。按原理图[调整电路](wiring.html)并保存。 || Check the circuit. The pin your application drives may not be connected to LD1 on the reference board. [Adjust the wiring](wiring.html) to match your schematic and save it.
-3. 选 **Load firmware**，确认界面显示的是刚选的文件，再点 **Run**。如果加载报错，先核对文件名和目标，别把上一次的读数当成新结果。 || Choose **Load firmware**. Check the loaded filename, then click **Run**. If loading fails, verify the target and filename before interpreting anything still on screen.
+3. 选 **打开本地固件**，确认文件名后再点 **运行**。浏览器本地模式不会上传固件。加载失败时先核对目标板，别把上一次的读数当成新结果。 || Choose **Open local firmware**. Check the filename before clicking **Run**. Browser mode does not upload firmware. If loading fails, check the target before interpreting any previous readings.
 ## stm STM32 镜像格式 || STM32 images
 - **ELF** 带加载段和地址。保留调试信息，查异常时有机会直接定位到源文件和行号。可以先下载[点灯 ELF](../lab/samples/f429-button-led-uart.elf)练习。 || **ELF** includes load segments and addresses. Keep debug info if you want file and line references in fault reports. Try the [button ELF](../lab/samples/f429-button-led-uart.elf) first.
 - **Intel HEX** 自带地址。**BIN** 只有字节，加载前展开 **BIN address**，填它在目标板上的实际起始地址。带引导程序的应用可能不从 Flash 起点开始；单改加载地址补不上缺失的引导程序。 || **Intel HEX** records contain addresses. A **BIN** does not. Set **BIN address** to the intended base before loading. An application at an offset may rely on a bootloader. Moving the bytes doesn't replace that bootloader.

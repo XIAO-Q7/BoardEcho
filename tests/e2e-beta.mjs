@@ -17,7 +17,7 @@ export async function keys(page, origin) {
   assert.equal(await picker.count(), 1, 'a locked reference button can be bound');
   await picker.selectOption('KeyK');
   await button(page, 'Close inspector').click();
-  await button(page, 'Validate & Save').click();
+  await button(page, 'Save circuit').click();
   await page.getByTestId('circuit-status').filter({ hasText: 'Saved circuit' }).waitFor();
   await page.reload();
   await state(page, 'Ready');
@@ -65,7 +65,7 @@ export async function keys(page, origin) {
   await b1.locator('header').click();
   await picker.selectOption('');
   await button(page, 'Close inspector').click();
-  await button(page, 'Validate & Save').click();
+  await button(page, 'Save circuit').click();
   await page.getByTestId('circuit-status').filter({ hasText: 'Saved circuit' }).waitFor();
   await page.reload();
   await state(page, 'Ready');
@@ -252,7 +252,7 @@ export async function links(page, origin) {
   await button(page, 'Bind key for play').click();
   await page.getByLabel('Keyboard binding').selectOption('Digit7');
   await button(page, 'Close inspector').click();
-  await button(page, 'Validate & Save').click();
+  await button(page, 'Save circuit').click();
   await page.getByTestId('circuit-status').filter({ hasText: 'Saved circuit' }).waitFor();
   await page.reload();
   await state(page, 'Ready');

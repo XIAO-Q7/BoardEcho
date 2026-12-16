@@ -65,6 +65,12 @@ try {
   await page.goto(base);
   await ready();
   assert.ok(page.url().includes('/zh/'));
+  for (const colorScheme of ['dark','light']) {
+    await page.emulateMedia({colorScheme});
+    const background = await $('html').evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.equal(Number(background.match(/\d+/g)[1]) > 150, colorScheme === 'light');
+    await ready();
+  }
   for (const lang of ['zh', 'en']) {
     if (lang === 'en') {
       await $('#language').click();
@@ -204,6 +210,15 @@ try {
     assert.equal(await $('[data-sample]:visible').count(), 13);
     await $('header a[href="community.html"]').click();
     assert.equal(await $('.group-id strong').textContent(), '1139768563');
+    assert.ok(files.has(`${lang}/modeling.html`), 'Missing part modelling workflow');
+    await page.goto(base + lang + '/modeling.html');
+    for (const id of ['scope', 'model', 'timing', 'controls', 'hardware', 'cost', 'handoff']) {
+      assert.equal(await $(`article h2#${id}`).count(), 1);
+    }
+    assert.match(await $('article').innerText(), /9\.3 ms/);
+    assert.ok(await $('article a[href="../kit/part-sdk/MODEL-CHECKLIST.md"]').count());
+    const index = JSON.parse(readFileSync(resolve(root, lang, 'search.json'), 'utf8'));
+    assert.ok(index.some((item) => item.href === 'modeling.html#timing'));
     const pages = [...files].filter((f) => f.startsWith(lang + '/') && f.endsWith('.html'));
     assert.ok(pages.length >= 14);
     for (const file of pages) {

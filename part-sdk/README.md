@@ -1,5 +1,7 @@
 # BoardEcho Part SDK · tb-part/1
 
+先复制[验收记录模板](MODEL-CHECKLIST.md)，按手册「开发扩展 → 外接器件建模与验收」确定依据和判据，再开发并对照。 / Copy the [validation worksheet](MODEL-CHECKLIST.md) and see “Extensions → Modelling and validating a part” in the manual. Define acceptance criteria before implementing the model.
+
 新增 [I²C / SPI 器件实验](devices/README.md)：LCD1602、SSD1306、W25Q128FV、BME280 和 DS3231 使用同一公开接口。五个具体型号均**未经用户实测**。下方的旋转编码器是纯原理示例。
 
 不依赖内核源码。头文件取自 BoardEcho `include/tb_part_v1.h`、`include/tb_part_v1_wasm_shim.h`（原样，见 LICENSE.headers）。接口是独立数字器件，不是工作台 JS 面板，也不改 MCU 固件。示例为理想两路正交编码器，按一次走四相，每相间隔 200 µs 仿真时间，不含触点抖动；等它完成后再点下一次。
@@ -8,7 +10,11 @@
 
 在本目录运行 `sh build.sh`。需要 Zig（实测 0.13.0）或带 wasm-ld 的 Clang，可设置 ZIG、CLANG、WASM_LD。`sh build.sh path/to/my.c out.part.wasm` 构建自己的器件。示例含预编译 decoder.elf；只有重编 MCU 固件才需要 Arm GCC，运行 `sh encoder/build-firmware.sh`（ARM 可指定工具前缀，不含末尾横线）。
 
-工作台选择 F429，点 **+ .part.wasm** 加载 `encoder/quadrature.part.wasm`，导入 `encoder/normal.json`，Load firmware 选择 `encoder/decoder.elf`，Run，点 CW、CCW。应依次亮绿、蓝，USART1 显示 R+-。换用 swap.json（两线交换）得到 R-+，open.json（B 断开）只有 R。灯和串口由固件读 PD0/PD1 后驱动。独立 ZIP 另附 Node 24 离线运行器，可用 `node check-encoder.mjs encoder trace.json` 核对两种执行分片、三种接线与录制回放。
+工作台选择 F429，点 **+ .part.wasm** 加载 `encoder/quadrature.part.wasm`，导入 `encoder/normal.json`，**打开本地固件** 选择 `encoder/decoder.elf`，运行，点 CW、CCW。应依次亮绿、蓝，USART1 显示 R+-。换用 swap.json（两线交换）得到 R-+，open.json（B 断开）只有 R。灯和串口由固件读 PD0/PD1 后驱动。自动化对照需要已构建的产品仓，在仓库根目录执行：
+
+```sh
+node tools/experiment.mjs part-sdk/encoder/case.json --firmware part-sdk/encoder/decoder.elf --part part-sdk/encoder/quadrature.part.wasm --circuit part-sdk/encoder/normal.json --out encoder-normal
+```
 
 ## 改自己的器件
 

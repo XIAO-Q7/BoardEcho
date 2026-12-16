@@ -35,6 +35,7 @@
     onSetS3Setting,
     onStartDebug,
     readCircuit,
+    setDemoScope,
     initialTarget = 'stm32f429zi',
     initialDemo,
     currentLoad,
@@ -50,7 +51,8 @@
     onLoadFirmware?: () => Promise<void>;
     onStartDebug?: () => Promise<void>;
     onOpenBuildConfig?: () => void;
-    readCircuit?: (t: Target) => Promise<CircuitDocument | null> | CircuitDocument | null;
+    readCircuit?: (t: Target, demo?: string) => Promise<CircuitDocument | null> | CircuitDocument | null;
+    setDemoScope?: (demo: string, switched: boolean) => void;
     initialTarget?: Target;
     initialDemo?: string;
     currentLoad?: LoadResponse;
@@ -109,7 +111,35 @@
   const fail = (e: unknown) => {
     error = e instanceof Error ? e.message : String(e);
   };
-  let demoCircuitLoaded = false;
+  let switchDialog: HTMLDialogElement;
+  // Never revert the current canvas speculatively: a fetch or save may fail.
+  async function switchTo(action: () => Promise<void>) {
+    if (blocked || switchDialog.open) return;
+    error = '';
+    const state = canvas?.switchState();
+    if (state === 'busy') {
+      error = 'Finish the current edit first.';
+      return;
+    }
+    pending = true;
+    try {
+      if (state === 'confirm') {
+        switchDialog.returnValue = 'cancel';
+        const choice = await new Promise<string>((resolve) => {
+          switchDialog.addEventListener('close', () => resolve(switchDialog.returnValue), { once: true });
+          switchDialog.showModal();
+        });
+        if (choice === 'save') {
+          if (!(await canvas?.save())) return;
+        } else if (choice !== 'discard') return;
+      }
+      await action();
+    } catch (e) {
+      fail(e);
+    } finally {
+      pending = false;
+    }
+  }
   const targetSamples = $derived(meta?.dynamic ? [] : samplesForTarget(target));
   const activeSample = $derived(sample ? findSample(sample) : undefined);
   const guided = $derived(
@@ -170,7 +200,7 @@
     return `${Math.round(value)}/s`;
   }
   function update(s: StateSnapshot) {
-    if (ready && host.lastLoad && host.lastLoad.target !== target) return;
+    if (ready && !ownLoad && host.lastLoad && host.lastLoad.target !== target) return;
     loadedImage = host.lastLoad;
     confirmedAt = Date.now();
     if (s.generation !== snapshot?.generation || s.position < (snapshot?.position ?? 0)) clean();
@@ -191,17 +221,11 @@
       fail(e);
     }
   }
-  async function restore(t: Target, starter?: string) {
+  async function restore(t: Target) {
     const doc = await readCircuit?.(t);
     board = { ...doc?.board, parts: doc?.board.parts ?? [], nets: doc?.board.nets ?? [] };
-    // The keyed canvas snapshots layout once on mount, together with the board.
-    layout =
-      doc?.layout ??
-      (starter === 'f429-button-led-uart' || starter === 'f429-noop'
-        ? { b1: { x: -290, y: 225, key: 'KeyB' } }
-        : {});
+    layout = doc?.layout ?? {};
     version++;
-    return !!doc;
   }
   function b64(bytes: Uint8Array) {
     let s = '';
@@ -222,36 +246,46 @@
     };
   }
   async function loadBytes(bytes: Uint8Array, name: string, boardOverride?: Board, builtin?: string) {
+    const info = builtin ? findSample(builtin) : undefined;
+    const destination = info?.target ?? target;
+    const chip = desc?.boards.find((b) => b.id === destination);
+    const s3 = isEsp32S3Board(chip ?? destination);
+    const boot = info?.bootMode ?? bootMode;
     ownLoad = true;
     try {
-      checkFirmware(bytes, name, isS3, isS3 && bootMode === 'flash_boot');
+      checkFirmware(bytes, name, s3, s3 && boot === 'flash_boot');
       const effectiveBoard = boardOverride ?? canvas?.draftDocument().board ?? board;
       const fromDraft = !boardOverride && JSON.stringify(effectiveBoard) !== JSON.stringify(board);
-      if (isS3) {
+      if (s3) {
         const common = {
-          target,
+          target: destination,
           board: effectiveBoard,
-          ...(meta?.dynamic && meta.execution_mode ? { execution_mode: meta.execution_mode } : {}),
-          openeth,
+          ...(chip?.dynamic && chip.execution_mode ? { execution_mode: chip.execution_mode } : {}),
+          openeth: destination === target ? openeth : (chip?.openeth ?? false),
         };
-        if (bootMode === 'flash_boot') {
+        if (boot === 'flash_boot') {
           if (!rom) throw Error('Choose an ESP32-S3 boot ROM first.');
           await host.load({
             ...common,
-            boot_mode: bootMode,
+            boot_mode: boot,
             rom: { base64: b64(new Uint8Array(await rom.arrayBuffer())) },
             flash: { base64: b64(bytes) },
             flash_profile: flashProfile,
             psram_profile: psramProfile,
           });
-        } else await host.load({ ...common, boot_mode: bootMode, elf: { base64: b64(bytes) } });
+        } else await host.load({ ...common, boot_mode: boot, elf: { base64: b64(bytes) } });
       } else
         await host.load({
-          target,
+          target: destination,
           firmware_base64: b64(bytes),
           board: effectiveBoard,
           ...(/\.bin$/i.test(name) && binAddr ? { load_addr: binAddr } : {}),
         });
+      if (destination !== target) {
+        target = destination;
+        defaults(target);
+      }
+      if (info?.bootMode) bootMode = info.bootMode;
       draftImage = fromDraft ? host.lastLoad : undefined;
       const actual = host.lastLoad;
       const sha256 = actual && ('boot_mode' in actual ? actual.elf_sha256 : actual.firmware_sha256);
@@ -262,58 +296,58 @@
       firmware = name;
       hardware = false;
     } catch (e) {
-      throw firmwareError(name, target, e);
+      throw firmwareError(name, destination, e);
     } finally {
       ownLoad = false;
     }
   }
-  async function demo(name: string, restored = false) {
+  async function demo(name: string, workspace = false) {
     const info = findSample(name);
-    let boardOverride: Board | undefined;
-    let nextLayout: Layout | undefined;
-    if (info?.bootMode) bootMode = info.bootMode;
-    if (info?.hasCircuit && !restored) {
+    if (!info) throw Error('Sample not found: ' + name);
+    // The plain workbench can have an older, board-only save. Direct links and
+    // explicit selections always prefer the requested demo's own circuit.
+    const local = workspace && setDemoScope ? await readCircuit?.(info.target) : null;
+    let doc = local ?? (setDemoScope ? await readCircuit?.(info.target, name) : null);
+    if (!doc && info.hasCircuit) {
       const cr = await fetch(sampleBase + name + '.circuit.json');
       if (!cr.ok) throw Error('Sample circuit not found: ' + name);
-      const doc = (await cr.json()) as CircuitDocument;
-      boardOverride = { ...doc.board, parts: doc.board.parts ?? [], nets: doc.board.nets ?? [] };
-      nextLayout = doc.layout ?? {};
-    } else if (demoCircuitLoaded) {
-      await restore(target);
-      boardOverride = board;
-      demoCircuitLoaded = false;
-    }
+      doc = (await cr.json()) as CircuitDocument;
+    } else if (!setDemoScope && !info.hasCircuit) doc = await readCircuit?.(info.target);
+    const nextBoard = { ...doc?.board, parts: doc?.board.parts ?? [], nets: doc?.board.nets ?? [] };
+    const nextLayout = doc?.layout ?? (initialDemo === name && (name === 'f429-button-led-uart' || name === 'f429-noop')
+      ? { b1: { x: -290, y: 225, key: 'KeyB' } } : {});
     const r = await fetch(sampleBase + name + '.elf');
     if (!r.ok) throw Error('Sample not found: ' + name);
-    await loadBytes(new Uint8Array(await r.arrayBuffer()), name + '.elf', boardOverride, name);
-    if (nextLayout && boardOverride) {
-      board = boardOverride;
-      layout = nextLayout;
-      version++;
-      demoCircuitLoaded = true;
-    }
+    await loadBytes(new Uint8Array(await r.arrayBuffer()), name + '.elf', nextBoard, name);
+    setDemoScope?.(local ? '' : name, ready);
+    board = nextBoard;
+    layout = nextLayout;
+    carrier = '';
+    version++;
     sample = name;
   }
   async function select(t: Target, requested?: string) {
     pending = true;
     try {
       await onSelectBoard?.(t);
-      target = t;
-      defaults(t);
-      demoCircuitLoaded = false;
       const linked = samplesForTarget(t).find((s) => s.id === requested);
-      const restored = await restore(t, linked?.id);
-      binAddr = desc?.boards.find((b) => b.id === t)?.default_load_addr ?? '0x08000000';
       const def = !desc?.boards.find((b) => b.id === t)?.dynamic
         ? (linked ?? defaultSampleForTarget(t))
         : undefined;
-      if (mode !== 'vscode' && def) await demo(def.id, !!linked && restored);
-      else if (host.lastLoad?.target !== t) {
-        snapshot = undefined;
-        sample = '';
-        firmware = '';
-        clean();
+      if (mode !== 'vscode' && def) await demo(def.id, !linked);
+      else {
+        target = t;
+        defaults(t);
+        await restore(t);
+        setDemoScope?.('', ready);
+        if (host.lastLoad?.target !== t) {
+          snapshot = undefined;
+          sample = '';
+          firmware = '';
+          clean();
+        }
       }
+      binAddr = desc?.boards.find((b) => b.id === t)?.default_load_addr ?? '0x08000000';
     } finally {
       pending = false;
     }
@@ -354,7 +388,7 @@
         if (source?.sha256 !== imageId) source = undefined;
         firmware = source?.name ?? 'Workspace firmware';
         sample = source?.sample ?? '';
-        demoCircuitLoaded = !!activeSample?.hasCircuit;
+
         if ('boot_mode' in currentLoad) {
           openeth = currentLoad.openeth ?? openeth;
           bootMode = currentLoad.boot_mode;
@@ -454,7 +488,17 @@
   );
 </script>
 
-<div class="workbench" data-mode={mode} class:guided class:focused={guided && !expanded}>
+<div class="workbench" data-mode={mode} class:guided class:focused={guided && !expanded} inert={pending}>
+  <dialog class="switch-circuit" bind:this={switchDialog} aria-labelledby="switch-title">
+    <h2 id="switch-title">{$tr('Unsaved circuit changes')}</h2>
+    <p>{$tr('Keep your changes before switching?')}</p>
+    {#if setDemoScope}<p>{$tr('Saved in this browser. Firmware is not included.')}</p>{/if}
+    <form method="dialog">
+      <button value="cancel">{$tr('Cancel')}</button>
+      <button value="discard">{$tr('Discard and switch')}</button>
+      <button value="save" class="primary">{$tr('Save and switch')}</button>
+    </form>
+  </dialog>
   {#if mode === 'vscode'}<Language />{/if}
   <div class="control-row">
     {#if guided}
@@ -472,11 +516,7 @@
           const picker = e.currentTarget;
           const next = picker.value as Target;
           picker.value = target;
-          if (canvas?.hasUnsavedChanges()) {
-            error = 'Save or revert your circuit edits before switching boards.';
-            return;
-          }
-          guarded(() => select(next));
+          void switchTo(() => select(next));
         }}
       >
         {#each desc?.boards ?? [] as b}<option value={b.id}>
@@ -494,18 +534,11 @@
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
           if (!file) return;
-          guarded(async () => {
-            if (canvas?.hasUnsavedChanges())
-              throw Error('Save or revert your circuit edits before switching boards.');
+          void switchTo(async () => {
             if (file.size > 262144) throw Error('Chip pack exceeds 256 KiB.');
-            pending = true;
-            try {
-              const r = await host.registerChip(await file.text(), file.name);
-              desc = await host.describe();
-              await select(r.board.id);
-            } finally {
-              pending = false;
-            }
+            const r = await host.registerChip(await file.text(), file.name);
+            desc = await host.describe();
+            await select(r.board.id);
           });
         }}
       />
@@ -573,12 +606,7 @@
             onchange={(e) => {
               const next = e.currentTarget.value;
               e.currentTarget.value = sample;
-              if (canvas?.hasUnsavedChanges()) {
-                error = 'Save or revert your circuit edits before switching demos.';
-                return;
-              }
-              pending = true;
-              guarded(() => demo(next)).finally(() => (pending = false));
+              void switchTo(() => demo(next));
             }}
           >
             <option disabled value="">{$tr('Custom firmware')}</option>{#each targetSamples as item}<option
@@ -588,8 +616,10 @@
               </option>{/each}
           </select>
         </label>{/if}
-      <label class="file-btn">
-        {$tr('Load firmware')}<input
+      <label class="file-btn firmware-file">
+        {$tr('Open local firmware')}
+        {#if setDemoScope}<small>{$tr('Runs locally. No upload.')}</small>{/if}
+        <input aria-label={$tr('Open local firmware')}
           type="file"
           accept={isS3 ? (bootMode === 'flash_boot' ? '.bin' : '.elf') : '.elf,.hex,.bin'}
           disabled={blocked}
@@ -601,6 +631,7 @@
               guarded(async () => {
                 await loadBytes(new Uint8Array(await f.arrayBuffer()), f.name);
                 sample = '';
+                setDemoScope?.('', true);
               }).finally(() => (pending = false));
             }
           }}
@@ -804,8 +835,9 @@
           accept=".json,.toml"
           onchange={(e) => {
             const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
             if (f)
-              guarded(async () => {
+              void switchTo(async () => {
                 const toml = f.name.endsWith('.board.toml');
                 if (toml && f.size > 262144) throw Error('Board pack exceeds 256 KiB.');
                 const imported = toml ? await host.importBoard(await f.text(), f.name) : undefined;
@@ -813,8 +845,6 @@
                   ? { target: imported.chip, board: { ...imported.board, use_reference_board: false } }
                   : JSON.parse(await f.text());
                 if (imported && doc.target !== target) {
-                  if (canvas?.hasUnsavedChanges())
-                    throw Error('Save or revert your circuit edits before switching boards.');
                   await select(doc.target);
                 }
 

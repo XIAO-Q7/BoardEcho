@@ -68,6 +68,7 @@ for (const file of [
   'part-sdk/include/tb_part_v1.h',
   'part-sdk/include/tb_part_v1_wasm_shim.h',
   'part-sdk/LICENSE.headers',
+  'part-sdk/MODEL-CHECKLIST.md',
   'part-sdk/build.sh',
   'examples/plugins/session-meter.mjs',
   'examples/plugins/flash-reader.mjs',

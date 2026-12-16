@@ -23,5 +23,5 @@ static int test(void) {
   if (nibble(0x20, 0) || lcd(0x28, 0) || lcd(0x08, 0) || lcd(1, 0))
     return 0;
   delay_ms(2);
-  return !lcd(6, 0) && !lcd(12, 0) && !line(0x80, "TwinBench") && !line(0xc0, "LCD 16x2");
+  return !lcd(6, 0) && !lcd(12, 0) && !line(0x80, "BoardEcho") && !line(0xc0, "LCD 16x2");
 }

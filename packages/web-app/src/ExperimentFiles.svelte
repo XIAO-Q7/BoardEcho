@@ -99,7 +99,7 @@
   }
 </script>
 
-<button onclick={() => show()}>{$tr('Save experiment')}</button>
+<button onclick={() => show()}>{$tr('Export experiment')}</button>
 <button onclick={() => picker.click()}>{$tr('Open experiment')}</button>
 <ReviewCase {host} {read} />
 <input
@@ -122,7 +122,7 @@
   }}
 >
   <div class="eyebrow">{$tr('BoardEcho / Local file')}</div>
-  <h2 id="experiment-title">{opening ? $tr('Open experiment') : $tr('Save experiment')}</h2>
+  <h2 id="experiment-title">{opening ? $tr('Open experiment') : $tr('Export experiment')}</h2>
   {#if draft?.source}
     <p>
       {$tr('Save the canvas draft, layout and keys with the loaded image identity. Starts from reset, not a memory snapshot.')}

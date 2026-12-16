@@ -12,6 +12,7 @@ const groups = [
   ['bench', '工作台', 'Workbench'],
   ['automation', '自动化', 'Automation'],
   ['sdk', '开发扩展', 'Extensions'],
+  ['modeling', '开发扩展', 'Extensions'],
   ['reference', '参考', 'Reference'],
 ];
 // Pairs share an anchor and all executable snippets. Reject untranslated paragraphs.

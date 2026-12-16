@@ -62,9 +62,14 @@
   } = $props();
   let draft: Board = $state(untrack(() => structuredClone($state.snapshot(saved)))),
     pos: Layout = $state(untrack(() => structuredClone($state.snapshot(layout))));
-  const dirty = $derived(
-    JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(pos) !== JSON.stringify(layout),
-  );
+  const circuitDirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved));
+  const dirty = $derived(circuitDirty || JSON.stringify(pos) !== JSON.stringify(layout));
+  // Keyboard mappings live in layout but change how the experiment is driven.
+  export function switchState() {
+    if (configuring || busy) return 'busy';
+    const keysChanged = [...Object.keys(pos), ...Object.keys(layout)].some(id => pos[id]?.key !== layout[id]?.key);
+    return circuitDirty || keysChanged ? 'confirm' : 'ready';
+  }
   let kind: PartType = $state('led'),
     selected = $state(''),
     configuring = $state(false),
@@ -562,8 +567,8 @@
     selected = '';
     netIndex = -1;
   }
-  async function save() {
-    if (busy) return;
+  export async function save() {
+    if (busy || configuring) return false;
     busy = true;
     revision++;
     const b = $state.snapshot(draft),
@@ -572,9 +577,11 @@
       await persist(b, l);
       msg = '';
       error = false;
+      return true;
     } catch (e) {
       error = true;
       msg = (e as Error).message;
+      return false;
     } finally {
       busy = false;
     }
@@ -665,7 +672,7 @@
       }}
     >
       {$tr('Revert')}
-    </button><button class="save" disabled={!dirty || busy} onclick={save}>{$tr('Validate & Save')}</button>
+    </button><button class="save" disabled={!dirty || busy} onclick={save}>{$tr('Save circuit')}</button>
   </div>
   <dialog class="pin-dialog" bind:this={menu} aria-label="{$tr('Pin tools')}">
     <div class="dock-line">
@@ -737,7 +744,7 @@
       }}
     >
       <Controls orientation="horizontal" showFitView={false} showLock={false} />
-      <Background gap={19} patternColor="#374754" /><FlowFit
+      <Background gap={19} patternColor="var(--grid-dot, #374754)" /><FlowFit
         ready={(f) => {
           fit = f;
         }}

@@ -172,6 +172,20 @@ header nav .more-links {
   color: #ac3821;
   font-weight: bold;
 }
+@media screen and (prefers-color-scheme: dark) {
+  .group-id, .catalog thead th { background: #23463c; color: var(--ink); }
+  .group-id strong { color: var(--green); }
+  .filters :is(input, select), .table-scroll {
+    background: #142a25;
+    border-color: #48675b;
+    color: var(--ink);
+  }
+  .filters button { color: #0d3026; }
+  .catalog tbody tr:hover { background: #203e36; }
+  .result.match { color: var(--green); }
+  .result.partial { color: #ffcf87; }
+  .result.different { color: #ffab96; }
+}
 @media (max-width: 800px) {
   header nav.wrap {
     column-gap: 16px;

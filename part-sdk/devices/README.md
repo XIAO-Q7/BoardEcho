@@ -1,12 +1,14 @@
 # 外接芯片实验 · 首批数字行为模型
 
+新增型号时按[验收记录模板](../MODEL-CHECKLIST.md)逐项记录手册依据、引脚时序、负例、实物波形和运行开销。仿真结果与实物记录分开。
+
 **以下五个型号均未经用户实测。** 每项只实现所列功能；不是完整芯片，也不是实板精度承诺。内置 ST7789、WS2812、MPU9250、LAN8742A 和以下插件仅在器件库选型时按型号提示，仿真画布不显示该提示。纯原理元件不标；没有标记不能据此认定任意其他插件已经实测。只凭仿真、资料或另一型号的结果不能撤掉标记。
 
 ## 试用
 
 新版浏览器工作台已经随附 LCD1602 和 BME280。在 localhost 或 HTTPS 下直接从器件库添加，无须重复加载。LCD1602 自带独立示例驱动，运行 `sh firmware/build.sh . lcd1602` 可使用 Arm GCC 14.2.1 重编。
 
-从空白工作台选 NUCLEO-F429ZI。点击 **+ .part.wasm** 加载 `ssd1306.part.wasm`，再 **Import circuit** 导入 `ssd1306.normal.json`，**Load firmware** 选择 `ssd1306.elf`，Fit view → Run。屏幕显示 BoardEcho 和 I2C 128x64。其他三例替换文件名前缀，换器件推荐开新浏览器上下文。`open.json` 仅断开一根线，保持原镜像与判据；USART1 输出 NO，正常为 OK。时钟器件即使 MCU 已休眠也继续走时。卡片显示器件内部读数，不是主机注入固件的答案。
+先从随包的 LCD1602 试起：选 NUCLEO-F429ZI，导入 `lcd1602.normal.json`，用 **打开本地固件** 选择 `lcd1602.elf` 并运行。再换 `lcd1602.open.json`，保留同一份固件和判据。SSD1306、W25Q128FV、BME280、DS3231 的示例固件需按下文另行构建。未内置的模块先用 **+ .part.wasm** 加载，再导入接线。
 
 命令行（工作台根目录，Node 24）示例：
 
@@ -14,7 +16,7 @@
 node tools/experiment.mjs part-sdk/devices/ssd1306.case.json --firmware part-sdk/devices/ssd1306.elf --circuit part-sdk/devices/ssd1306.normal.json --part part-sdk/devices/ssd1306.part.wasm --out oled-run
 ```
 
-配套 Native 指定 `--native`；MCP 用 `--catalog` 指向本目录的 `projects.json`。`Review case` 选择上面生成的 `oled-run/report.json`、同一个 ELF 和模块。用例模板本身不含接线，必须先传 `--circuit` 或用打包的复跑用例。`npm run test:devices` 验收全部连接和断线，配置 `BOARDECHO_BOARD_BIN` 可对照原生。所有示例均为独立仿真；尤其 **W25Q 会编程并擦除存储，DS3231 会更改时钟和闹钟，不可直接拿来刷接有用户设备的板**。
+配套 Native 指定 `--native` 和可执行文件路径；MCP 用 `--catalog` 指向本目录的 `projects.json`。`Review case` 选择上面生成的 `oled-run/report.json`、同一个 ELF 和模块。用例模板本身不含接线，必须先传 `--circuit` 或用打包的复跑用例。只替换为 `ssd1306.open.json` 并使用新的输出目录，检查原断言是否按预期失败。所有示例均为独立仿真；尤其 **W25Q 会编程并擦除存储，DS3231 会更改时钟和闹钟，不可直接拿来刷接有用户设备的板**。
 
 ## 范围与限制
 
@@ -32,7 +34,7 @@ node tools/experiment.mjs part-sdk/devices/ssd1306.case.json --firmware part-sdk
 
 由固件配置，无需在画布上开关。睡眠中先写 `config`（0xF5）的 `t_sb`，再写 `ctrl_hum`（0xF2），最后写 `ctrl_meas`（0xF4）。例如 `F5=00, F2=01, F4=27`（十六进制）使三个通道均为 ×1，模型每次转换约 9.3 ms，待机 0.5 ms，按仿真时间循环。`samples` 记录已完成的转换次数，不是 MCU 读取次数；`measuring` 在待机时也会为 0。
 
-将 `ctrl_meas` 的低两位写为 `00` 停止：正在转换时先完成本轮，待机时直接睡眠。再次配置前应等转换完成。软复位 `E0=B6` 中止周期并恢复寄存器默认值。原附带 `bme280.elf` 仍演示单次测量；工作台根目录运行 `node tests/test-bme280.mjs` 可单独检查连续模式与切换。复查旧报告时仍须使用报告锁定的旧模块。
+将 `ctrl_meas` 的低两位写为 `00` 停止：正在转换时先完成本轮，待机时直接睡眠。再次配置前应等转换完成。软复位 `E0=B6` 中止周期并恢复寄存器默认值。上面的 9.3 ms 取自手册修订版 1.24 §9.1 的上限公式，典型值是 8.0 ms，均非实物测量。`firmware/bme280.c` 演示单次测量，不能充当连续模式验证。复查旧报告时仍须使用报告锁定的旧模块。
 
 ## 从源码构建
 

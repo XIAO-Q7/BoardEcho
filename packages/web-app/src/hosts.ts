@@ -12,7 +12,8 @@ export class BrowserWorkerHost extends RpcHost {
   // A file restore is local to the tab until the user explicitly saves the circuit.
   restored?: CircuitDocument;
   private worker = new Worker(new URL('./kernel.worker.ts', import.meta.url), { type: 'module' });
-  constructor(private readonly storagePrefix = 'twinbench:') {
+  private demo = '';
+  constructor() {
     super({ mode: 'browser-worker', workspace: false, gdbServer: false, customBuild: false });
     this.worker.onmessage = (e) => this.receive(e.data);
     this.worker.onerror = (e) => this.closed(e.message);
@@ -21,20 +22,28 @@ export class BrowserWorkerHost extends RpcHost {
   protected send(m: RpcRequest) {
     this.worker.postMessage(m);
   }
+  // Looking up a candidate never redirects saves until its firmware loads.
+  setDemo = (id: string) => {
+    this.demo = id;
+    this.restored = undefined;
+  };
+  private key(target: Target, demo: string) {
+    return demo ? `twinbench:demo:${demo}:${target}` : `twinbench:${target}`;
+  }
   override saveCircuit = async (
     board: CircuitDelta,
     layout: Layout,
     target = this.lastLoad?.target ?? 'stm32f429zi',
   ) => {
+    const key = this.key(target, this.demo);
     const r = await this.validateBoard(target, board);
     if (!r.ok) throw Error(r.errors.join('; '));
-    localStorage.setItem(this.storagePrefix + target, JSON.stringify({ target, board, layout }));
+    localStorage.setItem(key, JSON.stringify({ target, board, layout }));
     await this.rpc('save_circuit', { target, board, layout });
     if (this.restored?.target === target) this.restored = undefined;
   };
-  circuit(target: Target): CircuitDocument | null {
-    if (this.restored?.target === target) return this.restored;
-    return JSON.parse(localStorage.getItem(this.storagePrefix + target) ?? 'null');
+  circuit(target: Target, demo = ''): CircuitDocument | null {
+    return JSON.parse(localStorage.getItem(this.key(target, demo)) ?? 'null');
   }
   dispose() {
     this.worker.terminate();
