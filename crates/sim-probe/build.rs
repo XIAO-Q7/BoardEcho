@@ -22,11 +22,10 @@ fn main() {
         b.define(k, v);
     }
     b.opt_level(2).warnings(false);
-    // Use exactly the object list of the official Makefile (the source directory also contains
-    // variants for non-FAST_INT64 builds that must not be compiled together).
+    // Start from the upstream FAST_INT64 object lists, not every C file in source/.
     let mk = std::fs::read_to_string(plat.join("Makefile")).expect("softfloat Makefile");
     let lists: Vec<&str> = vec!["OBJS_PRIMITIVES", "OBJS_SPECIALIZE", "OBJS_OTHERS"];
-    let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32");
+
     let mut n = 0;
     for list in lists {
         let start = mk.find(&format!("{list} =")).expect("object list");
@@ -39,16 +38,12 @@ fn main() {
                 } else {
                     &src
                 };
-                let p = dir.join(format!("{name}.c"));
-                if wasm && name.to_ascii_lowercase().contains("bf16") {
+                // ARM-VFPv2 has no bfloat16 NaN helpers. Omit both the callers and
+                // helpers on every host, without excluding ordinary IEEE binary16.
+                if name.to_ascii_lowercase().contains("bf16") {
                     continue;
                 }
-                if !p.exists() {
-                    // Upstream lists bf16 NaN helpers that only exist for the 8086 variants.
-                    println!("cargo:warning=softfloat: skip {name} (not in ARM-VFPv2)");
-                    continue;
-                }
-                b.file(p);
+                b.file(dir.join(format!("{name}.c")));
                 n += 1;
             }
         }
