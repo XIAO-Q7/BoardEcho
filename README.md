@@ -41,6 +41,10 @@ BOARDECHO_BOARD_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/boardecho-board" n
 
 新工程使用 `boardecho.json`、`boardecho.circuit.json` 和 `.boardecho/layout.json`。旧工程沿用原文件名读写；同一目录有两份配置时优先 BoardEcho。已有实验、Flash、录制、存储键及插件标识保持兼容。VS Code 新命令和设置以 `boardecho.` 开头，未显式配置时仍读取原有设置。MCP 工具使用 `boardecho_` 前缀。
 
+## 试用包和发行
+
+`main` 验证通过后会保留试用包。手动选择全平台演练时，需各目标在本机运行并通过解压检查。普通提交不创建标签或正式发行。版本 PR 和 Tag 的使用方法见 [发行说明](docs/releasing.md)，原生包启动方法见 [便携版](docs/portable.md)。
+
 ## 贡献和许可
 
 通用功能在这个仓库修改。提交变更请给出最小可复现实验、期望结果及相同输入下的前后对照，勿提交本地工具、固件镜像、构建缓存或无权分发的第三方内容。引擎原有 Apache-2.0 声明见 [LICENSE.engine](LICENSE.engine) 和 [NOTICE](NOTICE)。其他部分保留各自的声明，见 [第三方说明](examples/THIRD_PARTY_NOTICES.md)。尚未确定整仓的对外许可或开放贡献条款。

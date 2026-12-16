@@ -1,0 +1,52 @@
+"""Release policy, using only local files and no GitHub credentials."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import release
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_only_current_tag_and_its_own_section(self):
+        log = '# Changelog\n\n## [0.1.0-beta.2](https://example.org) (2026-12-16)\n\n### Fix\n\n* correct clock\n\n## 0.1.0-beta.1 (2026-12-01)\n\n* old\n'
+        text = release.notes('v0.1.0-beta.2', '0.1.0-beta.2', log)
+        self.assertIn('correct clock', text)
+        self.assertNotIn('* old', text)
+        self.assertIn('first', release.notes('v1.0.0', '1.0.0', '## 1.0.0 (2026-12-01)\n* first'))
+        for tag in ['v0.1.0-beta.1', '0.1.0-beta.2', 'v1.2', 'v0.0.0', 'v0.1.0-beta.2/other', 'v0.1.0-beta.2\n', 'v01.0.0']:
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                release.notes(tag, '0.1.0-beta.2', log)
+        with self.assertRaises(ValueError):
+            release.notes('v0.1.0-beta.1', '0.1.0-beta.1', log)
+        with self.assertRaises(ValueError):
+            release.notes('v0.1.0-beta.2', '0.1.0-beta.2', '## 0.1.0-beta.2\n')
+
+    def test_checksums_and_exact_membership(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            f = root / 'demo.zip'
+            f.write_bytes(b'contents')
+            release.seal(root, {'demo.zip'})
+            release.check(root, {'demo.zip'})
+            f.write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                release.check(root, {'demo.zip'})
+            with self.assertRaises(ValueError):
+                release.seal(root, {'demo.zip', 'missing.zip'})
+            (root / 'unexpected.txt').touch()
+            with self.assertRaises(ValueError):
+                release.seal(root, {'demo.zip'})
+
+    def test_unsupported_platform_or_architecture(self):
+        self.assertEqual(release.platform_id('darwin', 'arm64'), 'macOS-arm64')
+        self.assertEqual(release.platform_id('win32', 'AMD64'), 'Windows-x64')
+        self.assertEqual(release.platform_id('linux', 'aarch64'), 'Linux-arm64')
+        self.assertEqual(release.platform_id('linux', 'x86_64'), 'Linux-x64')
+        with self.assertRaises(ValueError):
+            release.platform_id('darwin', 'x86_64')
+
+
+if __name__ == '__main__':
+    unittest.main()

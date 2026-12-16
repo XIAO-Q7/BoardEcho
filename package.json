@@ -19,6 +19,8 @@
     "assets": "bash tools/build_assets.sh",
     "bootstrap": "python3 tools/setup_dependencies.py && npm run kernel && npm run assets && npm run build",
     "verify": "bash tools/verify.sh",
+    "release:propose": "node tools/version/propose.mjs",
+    "release:preview": "bash tools/preview.sh",
     "test": "npm run check && npm run build && node tests/test-bundle.mjs && node tests/test-workspace.mjs && npm run test:simulation && npm run test:automation",
     "test:simulation": "node tests/test-kernel-transport.mjs && node tests/test-gpio-mirror.mjs && node tests/test-uart-frames.mjs && node tests/test-generator.mjs && node tests/test-signals.mjs && node --test tests/test-tool-plugins.mjs",
     "test:automation": "node tests/test-automation.mjs && node tests/test-automation-cli.mjs && node tests/test-external-case.mjs && node tests/test-mcp.mjs",

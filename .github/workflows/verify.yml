@@ -1,21 +1,36 @@
 name: BoardEcho verification
 on:
+  push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      all_platforms:
+        description: 'Build and test all portable targets without creating a release'
+        type: boolean
+        default: false
 permissions:
   contents: read
+env:
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
 concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 jobs:
   single-board:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check version, tag target and main ancestry
+        if: env.RELEASE_TAG != ''
+        run: python3 tools/release.py label --tag "$RELEASE_TAG"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
@@ -44,3 +59,130 @@ jobs:
         run: |
           npm run verify
           test -z "$(git status --porcelain -uall)"
+      - name: Package and run extracted archives
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          if [[ -n $RELEASE_TAG || $FULL == true ]]; then
+            bash tools/preview.sh dist/release "$RELEASE_TAG" dist/transfer
+          else
+            bash tools/preview.sh dist/release
+          fi
+          test -z "$(git status --porcelain -uall)"
+        env:
+          FULL: ${{ inputs.all_platforms }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: packages-base-${{ github.sha }}
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.RELEASE_TAG != '' || inputs.all_platforms
+        with:
+          name: verified-build-inputs
+          path: dist/transfer/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+  native:
+    needs: single-board
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.all_platforms
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, target: Windows-x64 }
+          - { runner: ubuntu-24.04-arm, target: Linux-arm64 }
+          - { runner: macos-15, target: macOS-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-build-inputs
+          path: dist/transfer
+      - name: Compile on target and run bundled Native and WASM
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          python tools/release.py platform --transfer dist/transfer --target "$TARGET" --tag "$RELEASE_TAG"
+          python tests/release-smoke.py dist/release --target "$TARGET"
+          test -z "$(git status --porcelain -uall)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.target }}-${{ github.sha }}
+          path: dist/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+  collect:
+    needs: [single-board, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*-${{ github.sha }}
+          path: dist/release
+          merge-multiple: true
+      - run: python3 tools/release.py finish --all --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BoardEcho-all-${{ github.sha }}
+          path: dist/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+  draft:
+    needs: collect
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: BoardEcho-all-${{ github.sha }}
+          path: dist/release
+      - name: Verify and create an unpublished draft only
+        working-directory: dist/release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$GITHUB_SHA"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq -- "$RELEASE_TAG" <<< "$existing"; then
+            printf 'Release already exists; not replacing it.\n' >&2
+            exit 1
+          fi
+          flags=(--draft --verify-tag --repo "$GITHUB_REPOSITORY" --title "BoardEcho $RELEASE_TAG" --notes-file RELEASE_NOTES.md)
+          if [[ $RELEASE_TAG == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" "${flags[@]}" BoardEcho-* CHANGELOG.md RELEASE_NOTES.md SHA256SUMS

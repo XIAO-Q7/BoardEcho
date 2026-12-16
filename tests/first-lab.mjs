@@ -5,7 +5,12 @@ import { launchBrowser } from './browser.mjs';
 import { firstLab } from './e2e-beta.mjs';
 
 await mkdir('test-results', { recursive: true });
-const server = await preview({ root: 'packages/web-app', configFile: false, preview: { host: '127.0.0.1', port: 0 } });
+const server = await preview({
+  root: 'packages/web-app',
+  configFile: false,
+  build: { outDir: process.env.BOARDECHO_TEST_WEB || 'dist' },
+  preview: { host: '127.0.0.1', port: 0 },
+});
 try {
   const browser = await launchBrowser();
   try {

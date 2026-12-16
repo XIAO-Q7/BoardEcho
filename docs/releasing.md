@@ -1,0 +1,32 @@
+# BoardEcho 版本和发行
+
+**正常开发只生成试用包，任何自动任务都不会正式发布、部署网站或修改可见性。**
+
+## 日常开发
+
+- PR 原则上只读验证。面向 `main` 的 PR 跑 `npm run verify`；提交到 `main` 后还会构建并验证试用包，保留 14 天。下载对应 Actions 运行的 `packages-base-<提交号>`，先解压外层，再在里面执行 `sha256sum -c SHA256SUMS`。
+- `BoardEcho verification` 可在 Actions 手动运行，勾选 `all_platforms` 演练全部平台。即使手动选了标签，也只会生成试用包。完整演练下载 `BoardEcho-all-<提交号>`，而非中间构建输入或单项归档。平台缺失、校验失败、未执行跨端验证都不能进入草稿阶段。
+- Linux x64 本地复现：按主 README 准备工具，使用官方 Node 24 发行版（含 LICENSE），从干净检出依次运行 `npm ci --include=dev`、`npm run verify`、`npm run release:preview`。输出默认在 `dist/release/`，为防止混版要求目录为空。也可传 `npm run release:preview -- dist/check-2` 指定新目录。不要混用不同提交的资源。
+
+## 生成更新日志与版本提案
+
+`version.txt` 是产品发行版号。`0.0.0` 仅为未发行标记；首个提案默认为 `0.1.0-beta.1`，不是已发布版本。Rust crate、npm 包、VS Code 扩展及协议各自保留组件版号，发行资产用产品版本和源码提交来识别。VSIX 不会发布到扩展市场。
+
+使用规范提交，如 `feat(gpio): 增加 ...`、`fix(timer): 修复 ...`、`perf: 优化 ...`。建议 squash 时核对标题。采用锁定的 Release Please 库从完整本地 Git 历史生成版本和中英文提交内容，无需提供个人令牌。不读取私有研发历史；`test`、`ci`、`chore` 默认隐藏。首次日志只覆盖本仓提交，发布前请在 PR 补充面向用户的首版介绍和已知限制。升级到正式版本时，经维护者审核可使用 Release Please 的 `Release-As: 0.1.0` 提交尾注指定版本，核对下次提案策略。
+
+1. 主分支推送或手动执行 `BoardEcho version proposal`，下载 `version-proposal`。若上一版本已被合入但尚未打标签，或无面向用户的更改，则等待，不重复生成。
+2. 默认不开写权限：在与提案相同的提交上建分支，审阅 `version.patch`，再用 `git apply --check` 和 `git apply` 应用，提交版本号与更新日志并开 PR。也可以本地 `npm ci --prefix tools/version --ignore-scripts` 后运行 `npm run release:propose` 查看，追加 `-- --write` 写入文件。不要在浅克隆、缺失标签或已有未提交版本改动时执行。
+3. 可选自动开 PR：仅在仓库维护者已允许 GitHub Actions 创建 PR 时，将仓库变量 `BOARDECHO_AUTO_PR` 设置为 `true`。独立写入任务只更新 `automation/boardecho-version` 的两个文件。不要在该自动化分支直接做长期改动。默认令牌创建的 PR 不保证触发其他工作流；合并前可选该分支手动验证，合并后以 main 的验证结果为准。
+
+## 人工确认与草稿
+
+1. 审核并合入版本 PR，核对 `version.txt`、`CHANGELOG.md` 首节、已通过的验证及分发授权。确认后由维护者在**该版本变更提交**上创建并推送同名带 `v` 的 Git 标签（例如 `v0.1.0-beta.1`）。标签会在仓库可见，勿将其视为私下演练。不要移动或重用标签。
+2. 标签必须属于 main 历史并对应当前检出；预发布使用 `alpha.N`、`beta.N` 或 `rc.N`。所有平台完成后，自动核验资产清单，附上本次更新说明、完整历史和 SHA256SUMS，只创建 GitHub Release **草稿**。发现同名发行或草稿时停止，绝不覆盖；上传中断时人工核对残留草稿后再处理。普通提交、版本 PR 合并和手动演练都不创建标签或发行。
+3. 检查草稿内各包、试用步骤、兼容性、签名和第三方许可，最后由维护者手动点击 Publish。没有自动推送到网站或市场的路径。
+
+## 下载内容
+
+- Web 静态站点：解压后通过 HTTP 提供，不能直接双击 HTML；无需安装编译器。
+- Linux x64 / ARM64、Windows x64、macOS ARM64：自带 Node、原生单板、Web、CLI 和 MCP，见 [便携版](portable.md)。无代码签名、公证或通用系统兼容承诺。只有在对应系统上通过编译和解压验证的包才应提供。
+- VSIX、器件 SDK、工具插件类型与示例、固件与电路示例。SDK 开发与重新编译需要对应工具；部分器件的外部示例驱动按各自文档另取。
+- 校验和用于传输完整性，不是签名；制品生成不代表对外再分发许可。完整演练需要可用的各架构 GitHub 托管运行器和额度。
