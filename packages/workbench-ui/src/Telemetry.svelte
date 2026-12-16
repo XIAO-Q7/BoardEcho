@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { PartControlSchema, Scalar } from '@boardecho/protocol';
   let {
     values,
@@ -36,12 +37,12 @@
   });
 </script>
 
-{#if bitmap}<canvas width="128" height="64" aria-label="Monochrome display" bind:this={canvas}></canvas>{/if}
+{#if bitmap}<canvas width="128" height="64" aria-label="{$tr('Monochrome display')}" bind:this={canvas}></canvas>{/if}
 <div class="readout">
   {#each Object.entries(values).filter(([key]) => !bitmap || key !== 'mono128x64') as [key, value]}
     <div data-field={key}><span>{key}</span><b>{String(value)}</b></div>
   {:else}
-    <small>Waiting for simulation</small>
+    <small>{$tr('Waiting for simulation')}</small>
   {/each}
 </div>
 {#if controls.length}<div class="controls nodrag nopan">

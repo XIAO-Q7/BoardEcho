@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { isEsp32S3Board, type PluginContext } from '@boardecho/protocol';
   import FlashMap from '../FlashMap.svelte';
   let { ctx }: { ctx: PluginContext } = $props();
@@ -30,8 +31,8 @@
 </script>
 
 {#if available}
-  <button type="button" disabled={!paused} onclick={() => (opened = true)}>Flash map</button>
-  {#if !ctx.has('memory.open')}<small> Enable a memory viewer to jump to bytes.</small>{/if}
+  <button type="button" disabled={!paused} onclick={() => (opened = true)}>{$tr('Flash map')}</button>
+  {#if !ctx.has('memory.open')}<small> {$tr('Enable a memory viewer to jump to bytes.')}</small>{/if}
   {#if opened && paused && point}
     <FlashMap
       host={ctx.host}

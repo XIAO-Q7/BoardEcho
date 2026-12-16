@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onDestroy } from 'svelte';
   import type { Scalar } from '@boardecho/protocol';
 
@@ -355,7 +356,7 @@
       width="220"
       height="136"
       class:dragging
-      aria-label="3D IMU orientation canvas (drag to tilt, Shift+drag to yaw)"
+      aria-label="{$tr('3D IMU orientation canvas (drag to tilt, Shift+drag to yaw)')}"
       onpointerdown={onPointerDown}
       onpointermove={onPointerMove}
       onpointerup={endDrag}
@@ -365,31 +366,31 @@
     <div class="hud-top">
       <span>R {roll.toFixed(0)}° · P {pitch.toFixed(0)}° · Y {yaw.toFixed(0)}°</span>
     </div>
-    <div class="hud-hint">Drag 3D · Shift+Drag Yaw</div>
+    <div class="hud-hint">{$tr('Drag 3D · Shift+Drag Yaw')}</div>
   </div>
 
   <div class="readout-row">
-    <span title="Accelerometer X/Y/Z in g">
+    <span title="{$tr('Accelerometer X/Y/Z in g')}">
       A <b>{liveAx.toFixed(2)}</b> <b>{liveAy.toFixed(2)}</b> <b>{liveAz.toFixed(2)}</b>g
     </span>
-    <span title="Gyroscope X/Y/Z in deg/s">
+    <span title="{$tr('Gyroscope X/Y/Z in deg/s')}">
       G <b>{liveGx.toFixed(0)}</b> <b>{liveGy.toFixed(0)}</b> <b>{liveGz.toFixed(0)}</b>°/s
     </span>
   </div>
 
   <div class="quick-bar">
-    <button type="button" onclick={resetLevel}>Level</button>
-    <button type="button" onclick={() => preset(0, 35, yaw, gravity)}>Tilt +X</button>
-    <button type="button" onclick={() => preset(35, 0, yaw, gravity)}>Tilt +Y</button>
+    <button type="button" onclick={resetLevel}>{$tr('Level')}</button>
+    <button type="button" onclick={() => preset(0, 35, yaw, gravity)}>{$tr('Tilt +X')}</button>
+    <button type="button" onclick={() => preset(35, 0, yaw, gravity)}>{$tr('Tilt +Y')}</button>
     <button type="button" onclick={() => preset(roll, pitch, yaw, 0)}>0g</button>
   </div>
 
   <div class="sliders">
     <label>
-      <span>Gravity</span>
+      <span>{$tr('Gravity')}</span>
       <input
         type="range"
-        aria-label="Gravity (g)"
+        aria-label="{$tr('Gravity (g)')}"
         min="0"
         max="3"
         step="0.05"
@@ -400,10 +401,10 @@
       <code>{gravity.toFixed(2)}g</code>
     </label>
     <label>
-      <span>Accel X</span>
+      <span>{$tr('Accel X')}</span>
       <input
         type="range"
-        aria-label="Linear Accel X (g)"
+        aria-label="{$tr('Linear Accel X (g)')}"
         min="-2"
         max="2"
         step="0.05"
@@ -414,10 +415,10 @@
       <code>{linX.toFixed(2)}g</code>
     </label>
     <label>
-      <span>Accel Y</span>
+      <span>{$tr('Accel Y')}</span>
       <input
         type="range"
-        aria-label="Linear Accel Y (g)"
+        aria-label="{$tr('Linear Accel Y (g)')}"
         min="-2"
         max="2"
         step="0.05"
@@ -428,10 +429,10 @@
       <code>{linY.toFixed(2)}g</code>
     </label>
     <label>
-      <span>Accel Z</span>
+      <span>{$tr('Accel Z')}</span>
       <input
         type="range"
-        aria-label="Linear Accel Z (g)"
+        aria-label="{$tr('Linear Accel Z (g)')}"
         min="-2"
         max="2"
         step="0.05"
@@ -442,12 +443,12 @@
       <code>{linZ.toFixed(2)}g</code>
     </label>
     <details class="gyro-sliders">
-      <summary>Gyro bias (°/s)</summary>
+      <summary>{$tr('Gyro bias (°/s)')}</summary>
       <label>
-        <span>Gyro X</span>
+        <span>{$tr('Gyro X')}</span>
         <input
           type="range"
-          aria-label="Gyro X (deg/s)"
+          aria-label="{$tr('Gyro X (deg/s)')}"
           min="-250"
           max="250"
           step="5"
@@ -458,10 +459,10 @@
         <code>{gyroX}</code>
       </label>
       <label>
-        <span>Gyro Y</span>
+        <span>{$tr('Gyro Y')}</span>
         <input
           type="range"
-          aria-label="Gyro Y (deg/s)"
+          aria-label="{$tr('Gyro Y (deg/s)')}"
           min="-250"
           max="250"
           step="5"
@@ -472,10 +473,10 @@
         <code>{gyroY}</code>
       </label>
       <label>
-        <span>Gyro Z</span>
+        <span>{$tr('Gyro Z')}</span>
         <input
           type="range"
-          aria-label="Gyro Z (deg/s)"
+          aria-label="{$tr('Gyro Z (deg/s)')}"
           min="-250"
           max="250"
           step="5"

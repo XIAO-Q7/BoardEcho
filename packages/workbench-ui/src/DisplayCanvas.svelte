@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { Frame } from '@boardecho/protocol';
   let { frame }: { frame?: Frame } = $props();
   let canvas: HTMLCanvasElement;
@@ -21,6 +22,6 @@
 
 <canvas
   bind:this={canvas}
-  aria-label="ST7789 framebuffer"
+  aria-label="{$tr('ST7789 framebuffer')}"
   style="width:110px;image-rendering:pixelated;background:black"
 ></canvas>

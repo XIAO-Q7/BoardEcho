@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../../../workbench-ui/src/locale';
   import { onMount } from 'svelte';
   import { WorkbenchShell } from '@boardecho/workbench-ui';
   import type { LoadResponse, Target } from '@boardecho/protocol';
@@ -32,4 +33,4 @@
     onLoadFirmware={host.loadFirmware}
     onStartDebug={host.startDebug}
   />
-{:else}<p role="status">{error || 'Opening circuit workbench…'}</p>{/if}
+{:else}<p role="status">{error || $tr('Opening circuit workbench…')}</p>{/if}

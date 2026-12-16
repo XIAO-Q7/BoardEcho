@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { isEsp32S3Board, type PluginContext } from '@boardecho/protocol';
   let { ctx }: { ctx: PluginContext } = $props();
   const host = $derived(ctx.host);
@@ -27,15 +28,15 @@
 
 {#if s3}
   <div class="dock-line">
-    <strong>CPU registers</strong><select
-      aria-label="CPU core"
+    <strong>{$tr('CPU registers')}</strong><select
+      aria-label="{$tr('CPU core')}"
       bind:value={coreId}
       onchange={() => (capture = undefined)}
     >
-      <option value={0}>Core 0</option><option value={1}>Core 1</option>
+      <option value={0}>{$tr('Core 0')}</option><option value={1}>{$tr('Core 1')}</option>
     </select>
-    <button onclick={readCore} disabled={!snapshot}>Read registers</button>{#if registers}<small>
-        Captured at cycle {registers.at}
+    <button onclick={readCore} disabled={!snapshot}>{$tr('Read registers')}</button>{#if registers}<small>
+        {$tr('Captured at cycle')} {registers.at}
       </small>{/if}
   </div>
   {#if registers}<pre class="bench-evidence">{Object.entries(registers.regs)

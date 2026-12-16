@@ -1,8 +1,25 @@
 # BoardEcho
 
+[English](README.en.md) · [在线工作台](https://boardecho.pages.dev/lab/) · [手册](https://boardecho.pages.dev/zh/start) · [板型、外设和测试记录](https://boardecho.pages.dev/zh/matrix) · [下载与反馈](https://boardecho.pages.dev/zh/community) · [更新日志](CHANGELOG.md)
+
 **Real Firmware. Virtual Hardware.** 真实固件，虚拟硬件。
 
-BoardEcho 是嵌入式仿真工作台。加载固件，在画布操作按钮、查看串口和信号，再把实验录制下来重放。当前是私有开发版本，不是公开发行包。支持范围取决于具体芯片、指令、外设及接线；运行示例不代表完整硬件认证。
+BoardEcho 在虚拟电路上运行给真实芯片编译的固件。你可以接一块屏幕、观察总线、保存操作步骤，把同一个问题交给同事复查。网页仿真在本地运行，不需要上传固件。当前是在线预览，源码仓与完整安装包尚未公开。
+
+## 从按键开始
+
+打开[第一个实验](https://boardecho.pages.dev/lab/?demo=f429-button-led-uart)，点“运行并采集”，按住 B 再松开。暂停后看两条线：PC13 是输入，固件读到它后才会改变 PB0。换成[空循环](https://boardecho.pages.dev/lab/?demo=f429-noop)，输入照常变化，灯却不亮。
+
+| 入口 | 用途 |
+| --- | --- |
+| 网页 / Web.zip | 浏览器 WASM；自行部署时用 HTTPS 或 localhost，不能直接双击 HTML |
+| 便携包 | Windows x64 运行 `BoardEcho.cmd`，Linux x64/ARM64 和 Apple 芯片 Mac 运行 `./BoardEcho`，再打开终端显示的本机地址。自带 Node、原生引擎、CLI 和 MCP |
+| VSIX | 在可信工程里安装本地扩展，打开 BoardEcho 工作台，使用 WASM |
+| [器件 SDK](https://boardecho.pages.dev/zh/parts) / [工具 SDK](https://boardecho.pages.dev/zh/tools) | 编译数字器件或编写工作台面板。JS 插件可访问当前页面，只加载可信代码 |
+
+先核对板型和启动方式。F429ZI、U585CI 可加载 ELF、HEX 或指定地址的 BIN；ESP32-S3 内置示例从 RAM 启动，不附带 ROM。仿真不代替真实电气、功耗和精确时序测试。
+
+反馈请到 **QQ 群 1139768563**，或使用 [Issue 表单](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose)（需仓库访问权限）。请附版本、板型、接线、最短重现步骤和期望结果，勿上传私有固件、密钥、Flash 或本机服务地址。详见[反馈与贡献](CONTRIBUTING.md)。
 
 ## 从源码启动
 
@@ -44,6 +61,10 @@ BOARDECHO_BOARD_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/boardecho-board" n
 ## 试用包和发行
 
 `main` 验证通过后会保留试用包。手动选择全平台演练时，需各目标在本机运行并通过解压检查。普通提交不创建标签或正式发行。版本 PR 和 Tag 的使用方法见 [发行说明](docs/releasing.md)，原生包启动方法见 [便携版](docs/portable.md)。
+
+## 官网和双语手册
+
+完成 `npm run bootstrap` 后，运行 `npm run build:site`，再用 `npm run preview:site` 本地查看。`npm run test:site` 检查点灯演示、手册、语言切换和工作台入口。静态目录是 `dist/site/`，不影响独立工作台包。详见[网站维护说明](website/README.md)。
 
 ## 贡献和许可
 

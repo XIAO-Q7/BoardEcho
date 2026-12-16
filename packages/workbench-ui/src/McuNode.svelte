@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { Handle, Position, useUpdateNodeInternals } from '@xyflow/svelte';
   import { getContext, tick } from 'svelte';
   import { isEsp32S3Board } from '@boardecho/protocol';
@@ -55,26 +56,26 @@
 
 <div class="module mcu">
   <header>
-    <span class="status-dot"></span><strong>MICROCONTROLLER</strong><small>
-      {data.meta.dynamic ? 'PACK' : 'MCU'}
+    <span class="status-dot"></span><strong>{$tr('MICROCONTROLLER')}</strong><small>
+      {data.meta.dynamic ? $tr('PACK') : 'MCU'}
     </small>
   </header>
   <h3>{data.meta.dynamic && isEsp32S3Board(data.meta) ? data.meta.name : data.meta.mcu}</h3>
   <div class="chip-sub">
-    {#if isEsp32S3Board(data.meta)}Xtensa LX7 · {data.meta.flash_size / 1048576} MB flash · {data.meta
+    {#if isEsp32S3Board(data.meta)}Xtensa LX7 · {data.meta.flash_size / 1048576} {$tr('MB flash ·')} {data.meta
         .psram_size
         ? data.meta.psram_size / 1048576 +
           ' MB ' +
           data.meta.psram_profile?.split('-')[0].toUpperCase() +
           ' PSRAM'
-        : 'No PSRAM'}{:else}ARM Cortex-{(data.meta.extends ?? data.meta.id) === 'stm32f429zi' ? 'M4' : 'M33'} ·
-      {data.meta.flash_size / 1048576} MB flash{/if}
+        : $tr('No PSRAM')}{:else}ARM Cortex-{(data.meta.extends ?? data.meta.id) === 'stm32f429zi' ? 'M4' : 'M33'} ·
+      {data.meta.flash_size / 1048576} {$tr('MB flash')}{/if}
   </div>
   <div class="pin-tools nodrag">
-    <input aria-label="Pin search" placeholder="Find a pin…" bind:value={query} /><button
+    <input aria-label="{$tr('Pin search')}" placeholder="{$tr('Find a pin…')}" bind:value={query} /><button
       onclick={() => (all = !all)}
     >
-      {all ? 'All pins' : 'Active + selected ports'}
+      {all ? $tr('All pins') : $tr('Active + selected ports')}
     </button>
   </div>
   <div class="ports nodrag">
@@ -109,7 +110,7 @@
       </div>{/each}
   </div>
   <footer>
-    {hover ? data.meta.pins.find((p) => p.id === hover)?.label + ' · ' + level : 'GPIO MATRIX'}
-    <span>{pins.length}/{data.meta.pins.length} pins</span>
+    {hover ? data.meta.pins.find((p) => p.id === hover)?.label + ' · ' + level : $tr('GPIO MATRIX')}
+    <span>{pins.length}/{data.meta.pins.length} {$tr('pins')}</span>
   </footer>
 </div>

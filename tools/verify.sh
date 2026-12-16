@@ -7,6 +7,7 @@ python3 tests/test-release.py
 npm ci --prefix tools/version --ignore-scripts --no-audit --no-fund
 node --test tests/test-version.mjs
 python3 tools/setup_dependencies.py
+node tests/product-version.mjs
 cargo fmt -p boardecho-runtime -p sim-probe -- --check
 npm run assets
 npm run kernel
@@ -19,4 +20,8 @@ cargo test --locked --release --workspace --all-features
 npm test
 npm run test:native
 npm run test:browser
+node tests/workbench-locale.mjs
+node website/build.mjs
+node tests/catalog.mjs
+npm run test:site
 python3 tools/setup_dependencies.py --check

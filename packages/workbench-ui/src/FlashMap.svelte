@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onMount, untrack } from 'svelte';
   import type {
     FlashMap,
@@ -174,84 +175,84 @@
 >
   <header>
     <div>
-      <h2 id="flash-title">Flash map</h2>
-      <small>{origin.load?.target} · position {origin.position}</small>
+      <h2 id="flash-title">{$tr('Flash map')}</h2>
+      <small>{origin.load?.target} {$tr('· position')} {origin.position}</small>
     </div>
     <span class="spacer"></span>
     {#if map}<strong>{size(map.capacity)}</strong><span class="lock">
         {map.model === 'nor'
           ? map.locked
-            ? 'Read-only profile'
-            : 'Read/write profile'
+            ? $tr('Read-only profile')
+            : $tr('Read/write profile')
           : map.locked
-            ? 'Controller locked'
-            : 'Controller unlocked'}
+            ? $tr('Controller locked')
+            : $tr('Controller unlocked')}
       </span>{/if}
-    <button aria-label="Close flash map" onclick={close}>Close</button>
+    <button aria-label="{$tr('Close flash map')}" onclick={close}>{$tr('Close')}</button>
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
-  {#if stale}<p role="alert">The board changed. Close and reopen this map.</p>
+  {#if stale}<p role="alert">{$tr('The board changed. Close and reopen this map.')}</p>
   {:else if map}
     {@const layout = map}
     {@const table = layout.partitions}
     <div class="map-body">
       <div class="summary">
-        <strong>{units.length} {layout.model === 'u5' ? 'pages' : 'sectors'}</strong>
-        <span><i></i>All FF · {units.filter((u) => u.blank).length}</span>
-        <span><i class="stored"></i>Data · {units.filter((u) => !u.blank).length}</span>
-        <span><i class="modified"></i>Changed · {units.filter((u) => u.changed).length}</span>
-        <span><i class="active"></i>Active · {units.filter((u) => u.activity).length}</span>
-        <span>Write protected · {units.filter((u) => u.protected).length}</span>
+        <strong>{units.length} {layout.model === 'u5' ? $tr('pages') : $tr('sectors')}</strong>
+        <span><i></i>{$tr('All FF ·')} {units.filter((u) => u.blank).length}</span>
+        <span><i class="stored"></i>{$tr('Data ·')} {units.filter((u) => !u.blank).length}</span>
+        <span><i class="modified"></i>{$tr('Changed ·')} {units.filter((u) => u.changed).length}</span>
+        <span><i class="active"></i>{$tr('Active ·')} {units.filter((u) => u.activity).length}</span>
+        <span>{$tr('Write protected ·')} {units.filter((u) => u.protected).length}</span>
       </div>
       <FlashFiles {host} {origin} {layout} disabled={waiting || !!exporting || stale} {close} />
       <div class="tools">
         {#if table}
-          <button aria-pressed={!partitions} onclick={() => (partitions = false)}>Sectors</button>
-          <button aria-pressed={partitions} onclick={() => (partitions = true)}>Partitions</button>
+          <button aria-pressed={!partitions} onclick={() => (partitions = false)}>{$tr('Sectors')}</button>
+          <button aria-pressed={partitions} onclick={() => (partitions = true)}>{$tr('Partitions')}</button>
         {/if}
         {#if partitions && table}
           <label>
-            Table offset <input
-              aria-label="Partition table offset"
+            {$tr('Table offset')} <input
+              aria-label="{$tr('Partition table offset')}"
               disabled={waiting || !!exporting}
               bind:value={tableAddress}
             />
           </label>
-          <button onclick={scan} disabled={waiting || !!exporting}>Scan</button>
+          <button onclick={scan} disabled={waiting || !!exporting}>{$tr('Scan')}</button>
         {:else}
           <label>
-            Show <select aria-label="Flash filter" bind:value={filter} onchange={() => (page = 0)}>
-              <option value="all">All</option><option value="data">Data</option><option value="blank">
-                All FF
+            {$tr('Show')} <select aria-label="{$tr('Flash filter')}" bind:value={filter} onchange={() => (page = 0)}>
+              <option value="all">{$tr('All')}</option><option value="data">{$tr('Data')}</option><option value="blank">
+                {$tr('All FF')}
               </option>
-              <option value="changed">Changed</option><option value="busy">Active</option><option
+              <option value="changed">{$tr('Changed')}</option><option value="busy">{$tr('Active')}</option><option
                 value="protected"
               >
-                Write protected
+                {$tr('Write protected')}
               </option>
             </select>
           </label>
           <input
-            aria-label="Find sector or page"
-            placeholder="Index or 0x address"
+            aria-label="{$tr('Find sector or page')}"
+            placeholder="{$tr('Index or 0x address')}"
             bind:value={query}
             oninput={() => (page = 0)}
           />
           {#if table}
             <label>
-              Jump to <select aria-label="Page within sector" bind:value={subpage}>
+              {$tr('Jump to')} <select aria-label="{$tr('Page within sector')}" bind:value={subpage}>
                 {#each Array(16) as _, i}<option value={i}>
-                    Page {i} · +0x{hex(i * 256).slice(-3)}–{hex(i * 256 + 255).slice(-3)}
+                    {$tr('Page')} {i} · +0x{hex(i * 256).slice(-3)}–{hex(i * 256 + 255).slice(-3)}
                   </option>{/each}
               </select>
             </label>
           {/if}
           <span class="spacer"></span>
           {#if matches.length > limit}
-            <button aria-label="Previous flash group" disabled={page === 0} onclick={() => page--}>‹</button>
+            <button aria-label="{$tr('Previous flash group')}" disabled={page === 0} onclick={() => page--}>‹</button>
             <span>{page + 1} / {Math.ceil(matches.length / limit)}</span>
             <button
-              aria-label="Next flash group"
+              aria-label="{$tr('Next flash group')}"
               disabled={(page + 1) * limit >= matches.length}
               onclick={() => page++}
             >
@@ -263,13 +264,13 @@
       {#if table}
         <div class="caption">
           ESP-IDF · {hex(table.offset)} · {status[table.status]}{#if !partitions}
-            · 4 KiB sectors / 256 B pages{/if}
+            {$tr('· 4 KiB sectors / 256 B pages')}{/if}
         </div>
       {/if}
       <div class="scroll">
         {#if partitions && table}
           {#if Number(tableAddress.trim()) !== table.offset || waiting}
-            <p>Scan the selected offset to view partitions.</p>
+            <p>{$tr('Scan the selected offset to view partitions.')}</p>
           {:else}
             {#each table.entries as p}
               {@const regionUnits = units.filter(
@@ -287,17 +288,17 @@
                       .toString(16)
                       .padStart(2, '0')}:{p.subtype.toString(16).padStart(2, '0')}
                     {#if p.flags & 1}
-                      · Encrypted flag{/if}{#if p.flags & 2}
-                      · Read-only flag{/if}
+                      {$tr('· Encrypted flag')}{/if}{#if p.flags & 2}
+                      {$tr('· Read-only flag')}{/if}
                     {#if regionUnits.some((u) => u.changed)}
-                      · Changed sector{/if}{#if regionUnits.some((u) => u.activity)}
-                      · Active sector{/if}
+                      {$tr('· Changed sector')}{/if}{#if regionUnits.some((u) => u.activity)}
+                      {$tr('· Active sector')}{/if}
                   </span>
                   <code>{hex(p.offset)} – {hex(p.offset + p.size - 1)} · {size(p.size)}</code>
                 </button>
                 {@render exportButton(layout, p, p.label)}
               </div>
-            {:else}<p>Physical sectors remain available. Check the partition table offset.</p>{/each}
+            {:else}<p>{$tr('Physical sectors remain available. Check the partition table offset.')}</p>{/each}
           {/if}
         {:else}
           {#each [...new Set(visible.map((u) => u.bank))] as bank}
@@ -329,12 +330,12 @@
                     </span>
                     <code>{hex(start)} – {hex(start + u.size - 1)}</code>
                     <span>
-                      {u.blank ? 'All FF' : 'Data'}{u.changed ? ' · Changed' : ''}{u.protected
-                        ? ' · Protected'
+                      {u.blank ? $tr('All FF') : $tr('Data')}{u.changed ? $tr('· Changed') : ''}{u.protected
+                        ? $tr('· Protected')
                         : ''}{u.activity ? ' · ' + u.activity : ''}{owner ? ' · ' + owner.label : ''}
                     </span>
                     {#if table}<span>
-                        Pages {u.offset / 256}–{(u.offset + u.size) / 256 - 1} · open {hex(
+                        {$tr('Pages')} {u.offset / 256}–{(u.offset + u.size) / 256 - 1} {$tr('· open')} {hex(
                           start + subpage * 256,
                         )}
                       </span>{/if}
@@ -343,15 +344,13 @@
                 </div>
               {/each}
             </div>
-          {:else}<p>No matching regions.</p>{/each}
+          {:else}<p>{$tr('No matching regions.')}</p>{/each}
         {/if}
       </div>
     </div>
   {/if}
   <footer aria-live="polite">
-    {#if exporting}{exporting} · Close to cancel{:else if waiting}Reading Flash…{:else}Select a region to
-      preview 256 bytes. ↓ saves the complete region. Changed = different from load; all FF describes content,
-      not erase history.{/if}
+    {#if exporting}{exporting} {$tr('· Close to cancel')}{:else if waiting}{$tr('Reading Flash…')}{:else}{$tr('Select a region to preview 256 bytes. ↓ saves the complete region. Changed = different from load; all FF describes content, not erase history.')}{/if}
   </footer>
 </dialog>
 

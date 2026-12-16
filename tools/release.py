@@ -14,6 +14,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PRODUCT_VERSION = json.loads((ROOT / 'package.json').read_bytes())['version']
 NUM = r'(?:0|[1-9]\d*)'
 VERSION = rf'{NUM}\.{NUM}\.{NUM}(?:-(?:alpha|beta|rc)\.[1-9]\d*)?'
 PLATFORMS = {('linux', 'x86_64'): 'Linux-x64', ('linux', 'aarch64'): 'Linux-arm64',
@@ -82,7 +83,8 @@ def identity(tag):
     require(not git('status', '--porcelain', '-uall'), 'Packaging requires a clean checkout')
     log = (ROOT / 'CHANGELOG.md').read_text('utf8')
     if not tag:
-        return 'preview-' + sha[:12], f'BoardEcho preview `{sha}` · not a release.\n'
+        return f'v{PRODUCT_VERSION}-preview-{sha[:12]}', f'BoardEcho {PRODUCT_VERSION} preview `{sha}` · not a release.\n'
+    require(tag == 'v' + PRODUCT_VERSION, 'Product version mismatch')
     text = notes(tag, (ROOT / 'version.txt').read_text('utf8').strip(), log)
     require(git('rev-parse', f'refs/tags/{tag}^{{commit}}') == sha, 'Wrong tag target')
     require(git('merge-base', 'origin/main', sha) == sha, 'Tag not on main')
@@ -139,6 +141,7 @@ def web(root):
     require(included == original, f'Unreviewed web output: {original - included}')
     meta = json.loads((root / 'kernel/kernel-manifest.json').read_bytes())
     require(meta['commit'] == git('rev-parse', 'HEAD'), 'Build the kernel from this clean revision first')
+    require(meta.get('product_version') == PRODUCT_VERSION, 'Build the matching kernel version')
     for file, detail in meta['files'].items():
         require(digest(root / 'kernel' / file) == detail['sha256'], 'Stale kernel resource')
 
@@ -148,10 +151,12 @@ def portable(out, label, text):
     with tempfile.TemporaryDirectory() as td:
         stage = Path(td).resolve()
         web(stage / 'web')
+        (stage / 'web/VERSION').write_text(PRODUCT_VERSION + '\n', encoding='utf8')
         archive(stage / 'web', out / (prefix + 'Web.zip'))
         for group in ['Part-SDK', 'Tool-SDK', 'Examples']:
             dest = stage / group
             tracked(ROOT, dest, 'NOTICE', 'LICENSE.engine')
+            (dest / 'VERSION').write_text(PRODUCT_VERSION + '\n', encoding='utf8')
             if group == 'Part-SDK':
                 tracked(ROOT, dest, 'part-sdk')
                 tree(ROOT / 'part-sdk', dest / 'part-sdk', ['encoder/*.part.wasm', 'devices/*.part.wasm',
@@ -222,7 +227,7 @@ def common_runtime(dest):
     for pkg, patterns in [('ws', ['lib/*.js', 'wrapper.mjs', 'index.js']), ('@bjorn3/browser_wasi_shim', ['dist/*.js'])]:
         folder = Path('node_modules') / pkg
         tree(ROOT / folder, dest / folder, [*patterns, 'LICENSE*', 'package.json'])
-    (dest / 'package.json').write_text('{"type":"module","private":true}\n', encoding='utf8')
+    (dest / 'package.json').write_text(json.dumps({'type':'module','private':True,'version':PRODUCT_VERSION}) + '\n', encoding='utf8')
 
 
 def native_notices(dest):
@@ -259,7 +264,7 @@ def native(dest, label, target, binary):
     copy(license_file, dest / 'Node-LICENSE.txt')
     copy(binary, dest / 'bin' / ('boardecho-board' + suffix))
     native_notices(dest)
-    (dest / 'VERSION').write_text(f'{label}\n{git("rev-parse", "HEAD")}\n', encoding='utf8')
+    (dest / 'VERSION').write_text(f'{PRODUCT_VERSION}\n{git("rev-parse", "HEAD")}\n{label}\n', encoding='utf8')
     if windows:
         launcher = '@echo off\r\ncd /d "%~dp0" || exit /b 1\r\nbin\\node.exe packages\\local-bridge\\dist\\cli.js --no-gdb --board-bin bin\\boardecho-board.exe --workspace workspace %*\r\n'
         (dest / 'BoardEcho.cmd').write_bytes(launcher.encode())

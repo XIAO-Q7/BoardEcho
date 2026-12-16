@@ -1,0 +1,585 @@
+/* Light instrument surround; the canvas and trace dock keep their dark reference colours. */
+@scope (.tb-app, .workbench) {
+  :scope.tb-app {
+    background: #f5f5ee;
+    font-family: Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  }
+  .mast,
+  .page-heading,
+  .page-foot,
+  .control-row,
+  .project-actions,
+  .canvas-bar,
+  .first-lab,
+  .demo-hint {
+    color-scheme: light;
+    --ink: #173b35;
+    --muted: #496861;
+    --accent: #006b57;
+    --line: #d2ddd6;
+    color: var(--ink);
+  }
+  .mast {
+    background: #fffef9;
+    padding: 9px clamp(14px, 3vw, 42px);
+    min-height: 58px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .identity strong {
+    font:
+      750 21px/1.25 'Segoe UI',
+      Arial,
+      sans-serif;
+    letter-spacing: -0.045em;
+    color: var(--ink);
+  }
+  .mast .identity,
+  .mast .mast-sep {
+    color: #526f65;
+  }
+  .be-language {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .be-version {
+    font: 12px var(--mono);
+    color: var(--muted);
+  }
+  .mast .mode-pill {
+    border: 1px solid #b6d9c9;
+    background: #e9f5ee;
+    color: #175747;
+    padding: 6px 10px;
+    letter-spacing: 0;
+  }
+  .mast .mode-pill i {
+    background: #008762;
+    box-shadow: none;
+  }
+  .application {
+    width: min(1720px, 96%);
+    max-width: none;
+    margin: auto;
+    padding: 0 0 18px;
+  }
+  .workbench {
+    --accent: #96e3bf;
+    --line: #37554e;
+    border: 1px solid #b7cbc2;
+    border-radius: 14px;
+    box-shadow: 0 6px 18px #143b310a;
+  }
+  .page-heading {
+    padding: 16px 4px;
+    gap: 12px;
+  }
+  .page-heading h1,
+  .linked .page-heading h1 {
+    color: var(--ink);
+    font-size: clamp(20px, 1.65vw, 26px);
+    letter-spacing: -0.03em;
+    margin: 0;
+  }
+  .page-heading .eyebrow {
+    display: none;
+  }
+  .page-heading .lab-links {
+    gap: 7px;
+  }
+  .page-heading .lab-links a,
+  .first-lab a {
+    border-color: #acc9bb;
+    background: transparent;
+    font-weight: 550;
+  }
+  .page-heading .lab-links a:hover,
+  .first-lab a:hover {
+    background: #e1f0e7;
+  }
+  .lab-links span,
+  .lab-id strong {
+    color: var(--muted);
+  }
+  .control-row,
+  .project-actions,
+  .canvas-bar {
+    background: #fffefb;
+    border-color: var(--line);
+    padding: 10px 16px;
+    gap: 8px;
+  }
+  .control-row {
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .control-row .field {
+    min-width: 0;
+    max-width: 100%;
+    gap: 4px;
+  }
+  .control-row .field > span,
+  .control-row .lab-title,
+  .canvas-bar .label,
+  .project-actions .eyebrow {
+    color: #42615a;
+    letter-spacing: 0.03em;
+    font-size: 11px;
+  }
+  .focused .control-row {
+    align-items: center;
+    padding-block: 9px;
+  }
+  .workbench .execution {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  :is(.mast, .page-heading, .control-row, .canvas-bar, .project-actions, .first-lab)
+    :is(button, select, summary, .file-btn, input:not([type='checkbox'])) {
+    color: #234942;
+    background: #fff;
+    border: 1px solid #c6d4cc;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-weight: 500;
+    font-size: 13px;
+    line-height: 1.4;
+    min-height: 33px;
+    max-width: 100%;
+  }
+  :is(.mast, .page-heading, .control-row, .canvas-bar, .project-actions, .first-lab)
+    :is(button:not(:disabled), select, summary, .file-btn):hover {
+    color: #005945;
+    background: #edf7ee;
+    border-color: #76a598;
+  }
+  :is(.control-row, .first-lab, .canvas-bar) :is(button.primary, button.save:not(:disabled), button.browse) {
+    background: #006b57;
+    border-color: #006b57;
+    color: white;
+    font-weight: 650;
+  }
+  :is(.control-row, .first-lab, .canvas-bar)
+    :is(button.primary, button.save, button.browse):hover:not(:disabled) {
+    background: #014c41;
+    color: white;
+  }
+  .control-row .bin[open] input {
+    color: var(--ink);
+    background: white;
+  }
+  .control-row .board-options {
+    color-scheme: dark;
+    color: #dcefe6;
+    background: #173d36;
+    padding: 10px;
+    border-radius: 8px;
+  }
+  .control-row .board-options span {
+    color: inherit;
+  }
+  .telemetry {
+    background: #103b35;
+    border-color: #315a51;
+    gap: 12px;
+    padding: 8px 16px;
+    font-size: 12px;
+    color: #d4e7df;
+  }
+  .telemetry :is(code, small, .speed-actual) {
+    color: #d1e7df;
+  }
+  .state-pill {
+    color: #e1eeeb;
+    background: #254e48;
+    border-color: #51786c;
+  }
+  .state-pill.running {
+    background: #165b46;
+    color: #c5ffe2;
+    border-color: #57aa85;
+  }
+  .first-lab,
+  .demo-hint {
+    background: #eaf5ec;
+    border-color: #cbded4;
+    color: #244c40;
+    padding: 10px 16px;
+  }
+  .first-lab .lab-path,
+  .first-lab .lab-path b,
+  .first-lab kbd {
+    color: #00604d;
+  }
+  .first-lab .lab-path {
+    background: transparent;
+  }
+  .canvas-bar {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  .canvas-bar .divider {
+    background: var(--line);
+  }
+  .canvas-bar .label {
+    margin-right: 6px;
+  }
+  .canvas-bar .edit-tools {
+    display: flex;
+    gap: 4px;
+  }
+  .canvas-area .terminal {
+    color: #dfefe7;
+    font-size: 12px;
+    min-height: 18px;
+  }
+  .canvas-area .terminal:hover {
+    background: #315e50;
+    color: white;
+  }
+  .canvas-area .ports button,
+  .canvas-area .pin-tools :is(button, input) {
+    font-size: 11px;
+    color: #edfff2;
+  }
+  .canvas-area .device small,
+  .dock .dock-content small,
+  .canvas-area .module header small {
+    font-size: 11px;
+    color: #c7ded6;
+  }
+  .canvas-bar select {
+    width: min(155px, 45vw);
+  }
+  .canvas-area .mcu footer {
+    font-size: 11px;
+    color: #d2e9df;
+  }
+  .telemetry small {
+    font-size: 12px;
+  }
+  .workbench button:disabled {
+    opacity: 0.63;
+  }
+  .workbench .canvas-bar :is(button, select) {
+    padding-inline: 8px;
+  }
+  .control-row .execution button {
+    min-width: 48px;
+  }
+  .canvas-area,
+  .canvas-area .svelte-flow {
+    background-color: #102925;
+    --xy-background-color: #102925;
+    --xy-background-color-default: #102925;
+  }
+  .canvas-area {
+    height: clamp(360px, calc(100dvh - 485px), 740px);
+  }
+  .module {
+    background: #19352f;
+    border-color: #50756a;
+    border-radius: 10px;
+    box-shadow: 0 5px 11px #08191344;
+  }
+  .module header {
+    background: #24483e;
+    border-color: #426258;
+    border-radius: 9px 9px 0 0;
+  }
+  .module header strong {
+    color: #fcfcf2;
+  }
+  .canvas-foot {
+    background: #122d27;
+    color: #bfd4ca;
+  }
+  .project-actions {
+    padding-block: 7px;
+  }
+  .dock nav {
+    background: #193d36;
+    padding: 3px 14px 0;
+    gap: 12px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .dock nav button {
+    font-size: 13px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 38px;
+    padding: 8px 6px;
+    color: #d4e9e2;
+  }
+  .dock nav button.active {
+    color: #fff7ed;
+    border-color: transparent;
+    border-bottom: 3px solid #ff9353;
+  }
+  .dock-content {
+    background: #102321;
+    padding: 10px 15px 12px;
+    scrollbar-color: #47756b #142c27;
+  }
+  .dock-line {
+    gap: 8px;
+  }
+  .page-foot {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .mast a {
+    color: var(--green, #006b57);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .mast a:hover {
+    text-decoration: underline;
+  }
+  .mast .identity {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .mast .identity strong {
+    color: #153c34;
+  }
+  .mast .be-language {
+    margin-left: 4px;
+  }
+  .workbench[data-mode='vscode'] .be-language {
+    padding: 8px 14px;
+    justify-content: flex-end;
+  }
+  @media (max-width: 1050px) {
+    .mast {
+      gap: 8px;
+      padding: 8px 14px;
+    }
+    .control-row,
+    .project-actions,
+    .canvas-bar {
+      gap: 6px;
+      padding: 9px 12px;
+    }
+    .control-row .grow {
+      display: none;
+    }
+    .control-row .execution {
+      margin-left: auto;
+    }
+    .control-row .lab-title {
+      margin-right: auto;
+    }
+    .application {
+      width: 97%;
+    }
+  }
+  @media (max-width: 800px) {
+    .mast .mode-pill,
+    .mast-sep,
+    .mast .identity > span,
+    .page-heading .lab-links a span {
+      display: none;
+    }
+    .mast {
+      gap: 6px 10px;
+    }
+    .mast .identity strong {
+      font-size: 18px;
+    }
+    .mast .identity svg {
+      width: 26px;
+      height: 26px;
+    }
+    .mast .be-language {
+      margin-left: auto;
+    }
+    .mast .be-language button {
+      min-height: 38px;
+    }
+    .mast .grow {
+      display: none;
+    }
+    .application {
+      width: 100%;
+      padding: 0 7px 8px;
+    }
+    .page-heading,
+    .lab-links {
+      gap: 6px;
+    }
+    .control-row .field {
+      flex: 1 1 130px;
+      min-width: 0;
+    }
+    .control-row .field select {
+      min-width: 0;
+      width: 100%;
+    }
+    .control-row .execution {
+      flex: 1 1 100%;
+      margin: 0;
+    }
+    .focused .control-row .execution {
+      flex: 0 1 auto;
+    }
+    .control-row .execution button {
+      flex: 1;
+      white-space: nowrap;
+    }
+    .canvas-bar {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .workbench .canvas-bar select {
+      width: min(30vw, 128px);
+    }
+    .canvas-bar > * {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .canvas-bar .divider,
+    .canvas-bar .label,
+    .canvas-bar .grow {
+      display: none;
+    }
+    .canvas-bar .edit-tools {
+      flex-wrap: nowrap;
+    }
+    .canvas-area {
+      height: clamp(300px, 38dvh, 475px);
+    }
+    .focused .canvas-area {
+      height: clamp(290px, 41dvh, 420px);
+    }
+    .telemetry,
+    .demo-hint,
+    .first-lab {
+      padding: 9px 11px;
+      gap: 7px;
+    }
+    .first-lab .grow {
+      display: none;
+    }
+    .first-lab .lab-path {
+      flex-basis: 100%;
+    }
+    .speed-control {
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+    .dock nav {
+      gap: 8px;
+      padding-inline: 9px;
+    }
+    .dock-content {
+      padding: 7px 10px;
+    }
+    .page-heading .lab-links {
+      flex-wrap: wrap;
+      gap: 4px;
+      max-width: 100%;
+      padding-block: 3px;
+    }
+    .page-heading .lab-links > :is(button, a) {
+      padding-inline: 6px;
+      font-size: 12px;
+      white-space: nowrap;
+      flex: none;
+    }
+    .page-heading > div:first-child:not(:only-child) {
+      display: none;
+    }
+    .control-row > .field {
+      order: -1;
+    }
+    .control-row .field select {
+      text-overflow: ellipsis;
+    }
+    .control-row .execution button {
+      padding-inline: 6px;
+      min-width: 0;
+    }
+    .workbench:not(.focused) .control-row .execution {
+      flex-wrap: nowrap;
+      overflow: auto;
+    }
+    .workbench:not(.focused) .control-row .execution button {
+      flex: 1 0 auto;
+    }
+    .control-row .execution button,
+    .control-row select,
+    .canvas-bar button {
+      min-height: 36px;
+    }
+    .mast .be-language {
+      gap: 6px;
+    }
+    .mast button {
+      max-width: 100%;
+      font-size: 12px;
+    }
+    .telemetry .grow {
+      display: none;
+    }
+    .canvas-bar button.save {
+      position: sticky;
+      right: 0;
+      z-index: 1;
+      background: #f1f6ee;
+      opacity: 1;
+    }
+    .canvas-bar button.save:not(:disabled) {
+      background: #006b57;
+      color: white;
+    }
+    .canvas-bar button.save:disabled {
+      position: static;
+    }
+  }
+  @media (max-width: 540px) {
+    .control-row .field {
+      flex: 1 1 42%;
+      width: 42%;
+    }
+    .control-row > .file-btn,
+    .control-row > .bin summary {
+      padding-inline: 6px;
+      font-size: 12px;
+    }
+    .mast .identity {
+      order: -2;
+    }
+    .mast .be-language {
+      order: -1;
+    }
+    .mast .be-version {
+      font-size: 11px;
+    }
+    .mast {
+      padding: 6px 10px;
+      gap: 4px 10px;
+    }
+    .mast a {
+      font-size: 13px;
+      padding: 5px;
+    }
+    .page-heading {
+      padding: 4px 0;
+    }
+    .telemetry {
+      font-size: 11px;
+    }
+    .telemetry small {
+      font-size: 11px;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onDestroy } from 'svelte';
   import type { FlashChange, FlashMap, FlashPoint, WorkbenchHost } from '@boardecho/protocol';
   import { download, hex } from './circuit';
@@ -70,11 +71,11 @@
 
 <div class="media">
   {#if active}
-    <span>Flash busy or staging. Run until writing finishes, then pause and reopen.</span>
+    <span>{$tr('Flash busy or staging. Run until writing finishes, then pause and reopen.')}</span>
   {:else if pending}
     {@const plan = pending}
-    <span>{plan.note} This resets the board and discards unsaved changes.</span>
-    <button disabled={locked} onclick={() => (pending = undefined)}>Cancel</button>
+    <span>{plan.note} {$tr('This resets the board and discards unsaved changes.')}</span>
+    <button disabled={locked} onclick={() => (pending = undefined)}>{$tr('Cancel')}</button>
     <button
       class="danger"
       disabled={locked}
@@ -84,13 +85,13 @@
           if (alive) close();
         })}
     >
-      Confirm & reset
+      {$tr('Confirm & reset')}
     </button>
   {:else if erase}
     <label>
-      Erase one unit
+      {$tr('Erase one unit')}
       <select
-        aria-label="Erase unit"
+        aria-label="{$tr('Erase unit')}"
         disabled={locked}
         onchange={(e) => {
           const unit = layout.units[Number(e.currentTarget.value)];
@@ -102,23 +103,23 @@
           );
         }}
       >
-        <option disabled selected value="">Choose address…</option>
+        <option disabled selected value="">{$tr('Choose address…')}</option>
         {#each layout.units as unit, i}
           <option value={i} disabled={unit.protected}>
-            {hex(layout.base + unit.offset)} · {unit.size / 1024} KiB{unit.changed ? ' · Changed' : ''}
+            {hex(layout.base + unit.offset)} · {unit.size / 1024} KiB{unit.changed ? $tr('· Changed') : ''}
           </option>
         {/each}
       </select>
     </label>
-    <button onclick={() => (erase = false)}>Cancel</button>
+    <button onclick={() => (erase = false)}>{$tr('Cancel')}</button>
   {:else}
-    <button disabled={locked} onclick={save}>Export Flash changes</button>
+    <button disabled={locked} onclick={save}>{$tr('Export Flash changes')}</button>
     {#if !readOnly}
-      <button disabled={locked} onclick={() => picker?.click()}>Import Flash</button>
+      <button disabled={locked} onclick={() => picker?.click()}>{$tr('Import Flash')}</button>
       <input
         hidden
         type="file"
-        aria-label="Flash file"
+        aria-label="{$tr('Flash file')}"
         accept=".json"
         bind:this={picker}
         onchange={(event) => open(event.currentTarget.files?.[0])}
@@ -132,10 +133,10 @@
               'Rewrite only the original firmware segments? Data outside those spans stays.',
             )}
         >
-          Reflash firmware
+          {$tr('Reflash firmware')}
         </button>
       {/if}
-      <button disabled={locked} onclick={() => (erase = true)}>Erase unit…</button>
+      <button disabled={locked} onclick={() => (erase = true)}>{$tr('Erase unit…')}</button>
       <button
         disabled={locked}
         onclick={() =>
@@ -144,12 +145,12 @@
             'Restore the original loaded image and discard all subsequent Flash changes?',
           )}
       >
-        Factory restore
+        {$tr('Factory restore')}
       </button>
     {/if}
-    <small>Changed pages may include code and private files. Keep the original image.</small>
+    <small>{$tr('Changed pages may include code and private files. Keep the original image.')}</small>
   {/if}
-  {#if busy}<span role="status">Checking Flash…</span>{/if}
+  {#if busy}<span role="status">{$tr('Checking Flash…')}</span>{/if}
   {#if error}<span role="alert">{error}</span>{/if}
 </div>
 

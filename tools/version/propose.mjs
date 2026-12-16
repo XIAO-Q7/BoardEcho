@@ -1,6 +1,7 @@
 // Release Please operates on the checked-out Git history. No network, token, tag or publish here.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { synchronize } from './sync.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { GitHub } = require('release-please');
@@ -57,6 +58,17 @@ if (changes.size !== files.length) throw Error('Incomplete release proposal');
 const next = changes.get('version.txt').trim();
 if (!format.test(next) || TagName.parse(`v${next}`).version.compare(TagName.parse(latest).version) <= 0)
   throw Error('Release proposal must advance the product version');
+const guide = read('CHANGELOG.md').split('<!-- first-release -->')[1]?.trim();
+if (!previous && guide) {
+  const generated = changes.get('CHANGELOG.md');
+  if (!/^## .+$/m.test(generated)) throw Error('Missing proposal heading');
+  changes.set('CHANGELOG.md', generated.replace(/^## .+$/m, (h) => `${h}\n\n${guide}`));
+}
+if (write && existsSync('Cargo.lock')) {
+  if (git('status', '--porcelain', '--', 'Cargo.lock', 'package*.json', 'packages/*/package.json', 'crates/*/Cargo.toml'))
+    throw Error('Uncommitted package edits');
+  synchronize(next);
+}
 console.log(proposal.title.toString());
 console.log(changes.get('CHANGELOG.md'));
 if (write) for (const [path, content] of changes) writeFileSync(path, content);

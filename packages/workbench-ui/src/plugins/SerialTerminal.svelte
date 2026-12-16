@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { isEsp32S3Board, type PluginContext, type SerialStatus } from '@boardecho/protocol';
   import { address, portWarnings, routing } from './monitor';
   let { ctx }: { ctx: PluginContext } = $props();
@@ -112,81 +113,80 @@
 
 {#if ctx.view().tab === 'UART'}
   <div class="dock-line">
-    <strong>Serial terminal</strong><select aria-label="UART instance" bind:value={component}>
+    <strong>{$tr('Serial terminal')}</strong><select aria-label="{$tr('UART instance')}" bind:value={component}>
       {#each channels as u}<option>{u}</option>{/each}
-    </select><button onclick={() => (raw = !raw)}>{raw ? 'Hex' : 'ASCII'}</button><button
+    </select><button onclick={() => (raw = !raw)}>{raw ? $tr('Hex') : 'ASCII'}</button><button
       onclick={() => onclear('UART')}
     >
-      Clear
+      {$tr('Clear')}
     </button>
     {#if !s3}
-      <select aria-label="UART timing" bind:value={timing}>
-        <option value="frame">Frame paced</option>
-        <option value="burst">Burst · same instant</option>
+      <select aria-label="{$tr('UART timing')}" bind:value={timing}>
+        <option value="frame">{$tr('Frame paced')}</option>
+        <option value="burst">{$tr('Burst · same instant')}</option>
       </select>
       {#if !raw}
-        <select aria-label="Line ending" bind:value={ending}>
-          {#each ['LF', 'CR', 'CRLF', 'None'] as option}<option>{option}</option>{/each}
+        <select aria-label="{$tr('Line ending')}" bind:value={ending}>
+          {#each ['LF', 'CR', 'CRLF', 'None'] as option}<option value={option}>{$tr(option)}</option>{/each}
         </select>
       {/if}
-      {#if timing === 'burst'}<small class="problem">Simultaneous bytes can overrun RX.</small>
-      {:else if port?.rx_frame_cycles}<small>{port.rx_frame_cycles} cycles/frame</small>{/if}
+      {#if timing === 'burst'}<small class="problem">{$tr('Simultaneous bytes can overrun RX.')}</small>
+      {:else if port?.rx_frame_cycles}<small>{port.rx_frame_cycles} {$tr('cycles/frame')}</small>{/if}
     {/if}
     {#each other as name}
       <button class="activity" aria-label={'Show ' + name + ' output'} onclick={() => (component = name)}>
-        TX · {name.toUpperCase()} ↗
+        {$tr('TX ·')} {name.toUpperCase()} ↗
       </button>
     {/each}
   </div>
-  <section data-testid="uart-status" aria-label="Serial monitor">
+  <section data-testid="uart-status" aria-label="{$tr('Serial monitor')}">
     {#if s3}
-      {component === 'usb_serial' ? 'USB Serial/JTAG' : component} · read only · {bytes.reduce(
+      {component === 'usb_serial' ? 'USB Serial/JTAG' : component} {$tr('· read only ·')} {bytes.reduce(
         (sum, c) => sum + c.hex.length / 2,
         0,
-      )} B in console
+      )} {$tr('B in console')}
     {:else if port && current}
       <div class="summary">
         <b>{port.model}</b>
         <span>
           {!port.clock
-            ? 'Clock off'
+            ? $tr('Clock off')
             : !port.enabled
-              ? 'Disabled'
+              ? $tr('Disabled')
               : `${port.baud ?? '—'} baud · ${port.format ?? '—'}`}
         </span>
         <span>TX {port.tx} · RX {port.rx}</span>
         <span>
-          {port.te && port.enabled && port.clock ? 'TX enabled' : 'TX off'} · {port.re &&
+          {port.te && port.enabled && port.clock ? $tr('TX enabled') : $tr('TX off')} · {port.re &&
           port.enabled &&
           port.clock
-            ? 'RX enabled'
-            : 'RX off'}
+            ? $tr('RX enabled')
+            : $tr('RX off')}
         </span>
-        {#if port.routes === null}<span>Byte model · pin routing unavailable</span>
+        {#if port.routes === null}<span>{$tr('Byte model · pin routing unavailable')}</span>
         {:else}
-          <span>TX {routing(port, 'TX')}</span>
-          <span>RX {routing(port, 'RX')}</span>
+          <span>TX {$tr(routing(port, 'TX'))}</span>
+          <span>RX {$tr(routing(port, 'RX'))}</span>
         {/if}
         <details>
-          <summary>Registers</summary>
-          {current.clock_hz} Hz core · BRR {address(port.brr)} · {#if port.routes === null}PRESC {port.presc} ·
+          <summary>{$tr('Registers')}</summary>
+          {current.clock_hz} {$tr('Hz core · BRR')} {address(port.brr)} · {#if port.routes === null}PRESC {port.presc} ·
           {/if}CR1 {address(port.cr1)} · CR2 {address(port.cr2)} · CR3 {address(port.cr3)} · SR/ISR {address(
             port.status,
-          )} · position {current.position}
+          )} {$tr('· position')} {current.position}
         </details>
       </div>
       {#if warnings.length}<div class="problem">{warnings.join(' · ')}</div>{/if}
       <small>
-        Internal monitor · RX injects bytes, not pin edges. Counts since peripheral reset. Baud from modeled
-        bit period.
+        {$tr('Internal monitor · RX injects bytes, not pin edges. Counts since peripheral reset. Baud from modeled bit period.')}
       </small>
-    {:else if issue}Monitor unavailable: {issue}
-    {:else if !active}Internal byte monitor · route details unavailable
-    {:else}Reading peripheral configuration…{/if}
+    {:else if issue}{$tr('Monitor unavailable:')} {issue}
+    {:else if !active}{$tr('Internal byte monitor · route details unavailable')}
+    {:else}{$tr('Reading peripheral configuration…')}{/if}
   </section>
   <pre class="console" bind:this={out} data-testid="uart">{bytes
       .map((c) => (raw ? c.hex.match(/../g)?.join(' ') : c.text))
-      .join(raw ? ' ' : '') || 'Waiting for serial output…'}</pre>
+      .join(raw ? ' ' : '') || $tr('Waiting for serial output…')}</pre>
   {#if !s3}<form
       onsubmit={(e) => {
         e.preventDefault();
@@ -194,10 +194,10 @@
       }}
     >
       <span class="prompt">›</span><input
-        aria-label="UART RX"
-        placeholder={raw ? 'Hex bytes, e.g. 48 69' : 'Send UTF-8 text'}
+        aria-label="{$tr('UART RX')}"
+        placeholder={raw ? $tr('Hex bytes, e.g. 48 69') : $tr('Send UTF-8 text')}
         bind:value={input}
-      /><button disabled={sending || generation === undefined}>Send ↵</button>
+      /><button disabled={sending || generation === undefined}>{$tr('Send ↵')}</button>
     </form>{/if}
 {/if}
 

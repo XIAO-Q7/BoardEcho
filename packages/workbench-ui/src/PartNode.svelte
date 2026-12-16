@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { Handle, Position } from '@xyflow/svelte';
   import { getContext } from 'svelte';
   import '@wokwi/elements/dist/esm/led-element.js';
@@ -64,14 +65,14 @@
 >
   <header>
     <strong>{id.toUpperCase()}</strong><span>
-      {data.schema?.display_name ?? names[kind] ?? kind}
+      {$tr(data.schema?.display_name ?? names[kind] ?? kind)}
     </span>{#if data.schema?.dynamic}<small class="plugin-badge">
-        PLUGIN
-      </small>{/if}{#if data.part.locked}<small> Locked </small>{/if}
+        {$tr('PLUGIN')}
+      </small>{/if}{#if data.part.locked}<small> {$tr('Locked')} </small>{/if}
     {#if data.configurable}<button
         class="nodrag gear"
-        aria-label={'Configure ' + id}
-        title={'Configure ' + id}
+        aria-label={$tr('Configure') + ' ' + id}
+        title={$tr('Configure') + ' ' + id}
         onclick={(e) => {
           e.stopPropagation();
           cx.configure(id);
@@ -94,14 +95,14 @@
       {:else if kind === 'signal_generator'}
         <GeneratorPreview {params} />
       {:else if kind === 'lcd1602'}
-        <div class="character-lcd" class:backlight={!!v.light} aria-label="LCD1602 display">
+        <div class="character-lcd" class:backlight={!!v.light} aria-label="{$tr('LCD1602 display')}">
           {#each [v.row1, v.row2] as row}<div>
               {String(row ?? '')
                 .slice(0, 16)
                 .padEnd(16)}
             </div>{/each}
         </div>
-        <small>0x27 · {v.on ? 'Display on' : 'Display off'} · {v.writes ?? 0} chars</small>
+        <small>0x27 · {v.on ? $tr('Display on') : $tr('Display off')} · {v.writes ?? 0} {$tr('chars')}</small>
       {:else if widget === 'telemetry'}<Telemetry
           values={v}
           controls={data.schema?.controls}
@@ -110,10 +111,10 @@
       {:else if widget === 'indicator'}<wokwi-led
           color={String(v.color ?? data.part.params?.color ?? 'red')}
           value={!!v.on}
-        ></wokwi-led><small>{v.on ? 'HIGH' : 'OFF'} · {v.toggles ?? 0} toggles</small>
+        ></wokwi-led><small>{v.on ? $tr('HIGH') : $tr('OFF')} · {v.toggles ?? 0} {$tr('toggles')}</small>
       {:else if widget === 'button'}<button
           class="physical"
-          aria-label={'Hold ' + id}
+          aria-label={$tr('Hold') + ' ' + id}
           onpointerdown={down}
           onpointerup={release}
           onpointercancel={release}
@@ -139,30 +140,30 @@
         </button><small>
           {#if kind === 'button'}<button
               class="binding"
-              aria-label={'Bind key for ' + id}
-              title="Choose a keyboard shortcut"
+              aria-label={$tr('Bind key for') + ' ' + id}
+              title="{$tr('Choose a keyboard shortcut')}"
               onclick={(e) => {
                 e.stopPropagation();
                 cx.selectButton(id);
               }}
             >
-              {#if binding}<kbd>{binding}</kbd>{:else}Bind key{/if}
-            </button>{:else}Hold{/if} · {v.presses ?? 0} presses
+              {#if binding}<kbd>{binding}</kbd>{:else}{$tr('Bind key')}{/if}
+            </button>{:else}{$tr('Hold')}{/if} · {v.presses ?? 0} {$tr('presses')}
         </small>
       {:else if widget === 'switch'}<button
           class="physical"
-          aria-label={'Toggle ' + id}
+          aria-label={$tr('Toggle') + ' ' + id}
           onclick={() => cx.input({ kind: 'switch', part: id, value: !v.on })}
         >
           <wokwi-slide-switch value={v.on ? 1 : 0}></wokwi-slide-switch>
-        </button><small>{v.on ? 'ON' : 'OFF'} · {v.flips ?? 0} flips</small>
+        </button><small>{v.on ? $tr('ON') : $tr('OFF')} · {v.flips ?? 0} {$tr('flips')}</small>
       {:else if widget === 'pixel_matrix'}
         <PixelLayout {params} rgb={typeof v.rgb === 'string' ? v.rgb : undefined} compact />
-        <small class="part-summary">{partSummary(kind, params)}</small><small>{v.frames ?? 0} frames</small>
+        <small class="part-summary">{partSummary(kind, params)}</small><small>{v.frames ?? 0} {$tr('frames')}</small>
       {:else if widget === 'framebuffer'}<DisplayCanvas frame={cx.frame(id)} />
         <small class="part-summary">{partSummary(kind, params)}</small><small>{v.pixels ?? 0} px</small>
       {:else if kind === 'lan8742a'}<b class="chipmark">PHY</b><small>{v.rmii ?? 'RMII'}</small>
-      {:else}<b class="chipmark">{data.schema?.display_name ?? names[kind] ?? kind}</b>{/if}
+      {:else}<b class="chipmark">{$tr(data.schema?.display_name ?? names[kind] ?? kind)}</b>{/if}
     </div>
   </div>
 </div>

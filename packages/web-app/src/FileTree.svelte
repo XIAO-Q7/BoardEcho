@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../../workbench-ui/src/locale';
   let {
     files,
     selected,
@@ -37,12 +38,12 @@
 {/snippet}
 <aside class="tree">
   <header>
-    <div class="eyebrow">Workspace files</div>
-    <button aria-label="Refresh files" onclick={onrefresh}>↻</button>
+    <div class="eyebrow">{$tr('Workspace files')}</div>
+    <button aria-label="{$tr('Refresh files')}" onclick={onrefresh}>↻</button>
   </header>
-  <input placeholder="Filter files…" aria-label="Filter workspace files" bind:value={filter} />
+  <input placeholder="{$tr('Filter files…')}" aria-label="{$tr('Filter workspace files')}" bind:value={filter} />
   <select
-    aria-label="Workspace firmware"
+    aria-label="{$tr('Workspace firmware')}"
     value=""
     onchange={(e) => {
       const p = e.currentTarget.value;
@@ -51,7 +52,7 @@
     }}
   >
     <option value="">
-      Load workspace firmware…
+      {$tr('Load workspace firmware…')}
     </option>{#each files.filter((p) => /\.(elf|hex|bin)$/i.test(p)) as p}<option value={p}>
         {p}
       </option>{/each}

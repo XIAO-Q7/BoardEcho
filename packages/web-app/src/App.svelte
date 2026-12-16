@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { translate as tr, locale } from '../../workbench-ui/src/locale';
   import FileTree from './FileTree.svelte';
   import { onMount, tick } from 'svelte';
   import ExperimentFiles from './ExperimentFiles.svelte';
   import type { ImageSource } from './experiment';
-  import { WorkbenchShell, findSample } from '@boardecho/workbench-ui';
+  import { WorkbenchShell, Language, findSample } from '@boardecho/workbench-ui';
   import { BrowserWorkerHost, LocalBridgeHost } from './hosts';
   import { isEsp32S3Board } from '@boardecho/protocol';
   import type { CircuitDocument, Target, LoadResponse, Layout } from '@boardecho/protocol';
@@ -261,45 +262,47 @@
 
 <header class="mast">
   <div class="identity">
-    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="7" fill="#b6f497" /><path
-        d="M6 10h20M10 10v12h5v-7h7v7"
-        fill="none"
-        stroke="#18281a"
-        stroke-width="3"
-      />
-    </svg><strong>BoardEcho</strong><span class="mast-sep">/</span><span>Workbench</span>
+    <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="9" fill="#073f3b" />
+      <path d="M6 23h7V12h8v16h7v-9h6" fill="none" stroke="#faf8ee" stroke-width="3.4" stroke-linejoin="round" />
+      <circle cx="28" cy="11" r="3.3" fill="#ff8e50" />
+    </svg><strong>BoardEcho</strong><span class="mast-sep">/</span><span>{$tr('Workbench')}</span>
   </div>
   <span class="grow"></span>
-  {#if bridge}<button onclick={() => (fileTree = !fileTree)}>Workspace</button><button
+  {#if bridge}<button onclick={() => (fileTree = !fileTree)}>{$tr('Workspace')}</button><button
       onclick={() => guard(runBuild)}
       disabled={building || saving}
     >
-      Build
-    </button><button onclick={buildSettings}>Settings</button><button onclick={() => (terminal = !terminal)}>
-      Output
+      {$tr('Build')}
+    </button><button onclick={buildSettings}>{$tr('Settings')}</button><button onclick={() => (terminal = !terminal)}>
+      {$tr('Output')}
     </button>{#if endpoint}<button onclick={() => (gdbInfo = !gdbInfo)}>
-        GDB · {ws?.gdb.running ? 'Running' : ws?.gdb.attached ? 'Attached' : endpoint}
+        GDB · {ws?.gdb.running ? $tr('Running') : ws?.gdb.attached ? $tr('Attached') : endpoint}
       </button>{/if}{:else if !bridge}<button onclick={() => (connect = true)}>
-      Connect local bridge ↗
+      {$tr('Connect local bridge ↗')}
     </button>{/if}
-  <span class="mode-pill"><i></i>{bridge ? 'Local IDE' : 'Offline browser'}</span>
+  {#if !bridge && location.pathname.endsWith('/lab/')}
+    <a href={'../' + $locale + '/'}>{$locale === 'zh' ? '官网' : 'Home'}</a>
+    <a href={'../' + $locale + '/start.html'} target="_blank" rel="noopener">{$locale === 'zh' ? '手册' : 'Manual'}</a>
+  {/if}
+  <Language />
+  <span class="mode-pill"><i></i>{bridge ? $tr('Local IDE') : $tr('Offline browser')}</span>
 </header>
 {#if error}<div class="alert" role="alert">
-    {error}<button onclick={() => (error = '')}>Dismiss</button>{#if !host}<button
+    {$tr(error)}<button onclick={() => (error = '')}>{$tr('Dismiss')}</button>{#if !host}<button
         onclick={() => {
           sessionStorage.removeItem('twinbench:bridge');
           location.reload();
         }}
       >
-        Open offline
+        {$tr('Open offline')}
       </button>{/if}
   </div>{/if}
   <main class="application" class:linked={!!entry}>
     <div class="page-heading">
       <div>
-        <div class="eyebrow"><span class="signal-bars">▂▄▆</span> Embedded systems lab</div>
-        <h1>{ws?.name ?? 'Circuit workbench'}</h1>
+        <div class="eyebrow"><span class="signal-bars">▂▄▆</span> {$tr('Embedded systems lab')}</div>
+        <h1>{ws?.name ?? $tr('Circuit workbench')}</h1>
       </div>
       {#if host instanceof BrowserWorkerHost}
         <div class="lab-links">
@@ -312,14 +315,14 @@
               replace={replaceExperiment}
             />{/key}
           {#if !entry}
-            <a href="?demo=f429-button-led-uart" target="_blank" rel="noopener" aria-label="First lab">
-              First lab <span>Button → LED ↗</span>
+            <a href="?demo=f429-button-led-uart" target="_blank" rel="noopener" aria-label="{$tr('First lab')}">
+              {$tr('First lab')} <span>{$tr('Button → LED ↗')}</span>
             </a>
-            <a href="?demo=f429-snake" target="_blank" rel="noopener">Snake ↗</a>
-          {:else}<a href="?" target="_blank" rel="noopener">My workbench ↗</a>{/if}
+            <a href="?demo=f429-snake" target="_blank" rel="noopener">{$tr('Snake ↗')}</a>
+          {:else}<a href="?" target="_blank" rel="noopener">{$tr('My workbench ↗')}</a>{/if}
         </div>
       {:else}<div class="lab-id">
-          <span>EXECUTION</span><strong>{bridge ? 'Local workspace' : 'In this browser'}</strong>
+          <span>{$tr('EXECUTION')}</span><strong>{bridge ? $tr('Local workspace') : $tr('In this browser')}</strong>
         </div>{/if}
     </div>
     {#if buildNotice}<div class="bench-notice" role="status">{buildNotice}</div>{/if}
@@ -332,15 +335,15 @@
         />{/if}
       <div class="editor-stack">
         {#if bridge && file}<div class="editor-tabs">
-            <button class:active={!code} onclick={() => (code = false)}>Circuit</button><button
+            <button class:active={!code} onclick={() => (code = false)}>{$tr('Circuit')}</button><button
               class:active={code}
               onclick={() => (code = true)}
             >
               {file}{dirty ? ' •' : ''}
             </button>{#if code}<button disabled={saving || !dirty} onclick={() => guard(saveFile)}>
-                Save file
+                {$tr('Save file')}
               </button><button disabled={saving} onclick={() => guard(() => openFile(file, true))}>
-                Discard
+                {$tr('Discard')}
               </button>{/if}
           </div>{/if}
         {#if code && Editor}{#key file}<Editor
@@ -375,16 +378,16 @@
     </div>
     {#if terminal}<section class="build-terminal">
         <header>
-          <b>Build output</b><span class="grow"></span><button
+          <b>{$tr('Build output')}</b><span class="grow"></span><button
             disabled={!building}
             onclick={() => guard(() => bridge!.api('build/cancel', 'POST'))}
           >
-            Cancel build
-          </button><button onclick={() => (terminal = false)}>Close</button>
+            {$tr('Cancel build')}
+          </button><button onclick={() => (terminal = false)}>{$tr('Close')}</button>
         </header>
-        <pre>{buildLog || 'No build output yet.'}</pre>
+        <pre>{buildLog || $tr('No build output yet.')}</pre>
       </section>{/if}
-    <footer class="page-foot">BoardEcho <span>Virtual hardware workbench</span></footer>
+    <footer class="page-foot">BoardEcho <span>{$tr('Virtual hardware workbench')}</span></footer>
   </main>
 {#if connect || settings || gdbInfo}
   <dialog
@@ -399,10 +402,10 @@
       copied = false;
     }}
   >
-    <button class="closer" aria-label="Close dialog" onclick={() => dialog?.close()}> × </button>
-    <div class="eyebrow">Local workspace</div>
-    {#if connect}<h2 id="dialog-heading">Connect local bridge</h2>
-      <p>Start the CLI in your project and paste the URL it prints.</p>
+    <button class="closer" aria-label="{$tr('Close dialog')}" onclick={() => dialog?.close()}> × </button>
+    <div class="eyebrow">{$tr('Local workspace')}</div>
+    {#if connect}<h2 id="dialog-heading">{$tr('Connect local bridge')}</h2>
+      <p>{$tr('Start the CLI in your project and paste the URL it prints.')}</p>
       <code>npx --no-install boardecho-workbench --workspace .</code>
       <form
         onsubmit={(e) => {
@@ -412,12 +415,12 @@
       >
         <input
           name="bridge-url"
-          aria-label="Bridge URL"
+          aria-label="{$tr('Bridge URL')}"
           bind:value={bridgeURL}
           placeholder="http://127.0.0.1:4173/?token=…"
-        /><button class="primary">Connect</button>
+        /><button class="primary">{$tr('Connect')}</button>
       </form>
-    {:else if settings && cfg}<h2 id="dialog-heading">Build command settings</h2>
+    {:else if settings && cfg}<h2 id="dialog-heading">{$tr('Build command settings')}</h2>
       <form
         onsubmit={(e) => {
           e.preventDefault();
@@ -430,24 +433,24 @@
         }}
       >
         <label>
-          Target<select aria-label="Build target" bind:value={cfg.board}>
+          {$tr('Target')}<select aria-label="{$tr('Build target')}" bind:value={cfg.board}>
             {#each buildBoards as b}<option value={b.id}>{b.name}</option>{/each}
           </select>
         </label>
         <label>
-          Build command<input bind:value={cfg.buildCommand} placeholder="make firmware" />
-        </label><label>Working directory<input bind:value={cfg.cwd} /></label><label>
-          Firmware path<input bind:value={cfg.firmwarePath} />
+          {$tr('Build command')}<input bind:value={cfg.buildCommand} placeholder="make firmware" />
+        </label><label>{$tr('Working directory')}<input bind:value={cfg.cwd} /></label><label>
+          {$tr('Firmware path')}<input bind:value={cfg.firmwarePath} />
         </label><label>
-          BIN load address<input
+          {$tr('BIN load address')}<input
             value={cfg.loadAddr ?? ''}
             onchange={(e) => (cfg!.loadAddr = e.currentTarget.value || undefined)}
           />
         </label><label>
-          <input type="checkbox" bind:checked={cfg.autoReload} /> Reload external firmware changes
-        </label><button class="primary">Save settings</button>
+          <input type="checkbox" bind:checked={cfg.autoReload} /> {$tr('Reload external firmware changes')}
+        </label><button class="primary">{$tr('Save settings')}</button>
       </form>
-    {:else}<h2 id="dialog-heading">GDB connection</h2>
+    {:else}<h2 id="dialog-heading">{$tr('GDB connection')}</h2>
       <pre>{'arm-none-eabi-gdb ' +
           (ws?.config.firmwarePath || 'firmware.elf') +
           '\n(gdb) target remote ' +
@@ -471,7 +474,7 @@
             copied = true;
           })}
       >
-        {copied ? 'Copied' : 'Copy target command'}
+        {copied ? $tr('Copied') : $tr('Copy target command')}
       </button>{/if}
     {#if dialogError}<p class="alert" role="alert">{dialogError}</p>{/if}
   </dialog>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { untrack } from 'svelte';
   import type { BoardMeta, BoardNet, PartSchema } from '@boardecho/protocol';
   let {
@@ -22,22 +23,22 @@
 </script>
 
 <div class="wire-picker">
-  <div class="eyebrow">Wiring</div>
+  <div class="eyebrow">{$tr('Wiring')}</div>
   <label>
-    Port<select aria-label="Part terminal" bind:value={source}>
+    {$tr('Port')}<select aria-label="{$tr('Part terminal')}" bind:value={source}>
       {#each schema.pins as p}<option value={p.name}>{p.name} · {p.direction}</option>{/each}
     </select>
   </label>
-  <small>{peers.length ? 'On net: ' + peers.map(label).join(', ') : 'Not wired'}</small>
+  <small>{peers.length ? 'On net: ' + peers.map(label).join(', ') : $tr('Not wired')}</small>
   <label>
-    MCU<select aria-label="Connect to MCU pin" bind:value={dest}>
-      <option value="">Choose pin</option>
+    MCU<select aria-label="{$tr('Connect to MCU pin')}" bind:value={dest}>
+      <option value="">{$tr('Choose pin')}</option>
       {#each meta.pins.filter((p) => schema.type !== 'signal_generator' || p.adc) as p}<option value={p.id}>
           {p.label}
         </option>{/each}
     </select>
   </label>
-  <button disabled={!dest || peers.includes(dest)} onclick={() => connect(pin, dest)}>Connect pin</button>
+  <button disabled={!dest || peers.includes(dest)} onclick={() => connect(pin, dest)}>{$tr('Connect pin')}</button>
 </div>
 
 <style>

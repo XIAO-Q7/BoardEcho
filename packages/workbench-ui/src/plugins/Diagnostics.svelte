@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { type PluginContext, type FaultHistory } from '@boardecho/protocol';
   import History from './FaultHistory.svelte';
   let { ctx }: { ctx: PluginContext } = $props();
@@ -101,18 +102,18 @@
 
 {#if ctx.view().tab === 'Diagnostics'}
   <div class="dock-line">
-    <strong>Kernel diagnostics</strong><input
-      aria-label="Filter diagnostics"
+    <strong>{$tr('Kernel diagnostics')}</strong><input
+      aria-label="{$tr('Filter diagnostics')}"
       bind:value={filter}
-      placeholder="Filter source or detail"
-    /><button onclick={() => onclear('Diagnostics')}>Clear</button>
-    <button disabled={!snapshot} onclick={evidence}>Export evidence</button>
+      placeholder="{$tr('Filter source or detail')}"
+    /><button onclick={() => onclear('Diagnostics')}>{$tr('Clear')}</button>
+    <button disabled={!snapshot} onclick={evidence}>{$tr('Export evidence')}</button>
   </div>
   {#if count}
-    {#if issue}<p class="readout">Fault details unavailable: {issue}</p>
+    {#if issue}<p class="readout">{$tr('Fault details unavailable:')} {issue}</p>
     {:else if history && history.generation === generation}
       {#key history.generation}<History {history} />{/key}
-    {:else}<p class="readout">Reading fault history…</p>{/if}
+    {:else}<p class="readout">{$tr('Reading fault history…')}</p>{/if}
   {/if}
   {#if snapshot?.stop_evidence}<strong>{snapshot.stop_evidence.summary}</strong>
     <pre class="bench-evidence">{JSON.stringify(snapshot.stop_evidence, null, 2)}</pre>
@@ -121,10 +122,10 @@
         null,
         2,
       )}</pre>
-  {:else if !count && !diagnostics.length}<p class="readout">No diagnostics reported.</p>{/if}
+  {:else if !count && !diagnostics.length}<p class="readout">{$tr('No diagnostics reported.')}</p>{/if}
   <small>
-    Evidence includes the loaded circuit and readings, not a replay or firmware image.{#if count}
-      Includes fault registers and symbols. Clear only clears messages; reset starts new history.{/if}
+    {$tr('Evidence includes the loaded circuit and readings, not a replay or firmware image.')}{#if count}
+      {$tr('Includes fault registers and symbols. Clear only clears messages; reset starts new history.')}{/if}
   </small>
   {#each diagnostics.filter((x) => JSON.stringify(x).toLowerCase().includes(filter.toLowerCase())) as d}<div
       class="diag"

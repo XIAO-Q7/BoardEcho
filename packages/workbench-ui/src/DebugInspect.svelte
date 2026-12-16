@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { WorkbenchHost, InspectSymbols, InspectRegisters, InspectPeek } from '@boardecho/protocol';
   import { hex } from './circuit';
   let { host, onerror }: { host: WorkbenchHost; onerror: (e: unknown) => void } = $props();
@@ -78,7 +79,7 @@
 
 <div class="debug-grid">
   <section>
-    <h4>CPU registers</h4>
+    <h4>{$tr('CPU registers')}</h4>
     <div class="registers">
       {#each Object.entries(regs ?? {})
         .filter(([n]) => !['r13', 'r14', 'r15'].includes(n))
@@ -88,10 +89,10 @@
     </div>
   </section>
   <section>
-    <h4>Software breakpoints</h4>
+    <h4>{$tr('Software breakpoints')}</h4>
     <input
-      placeholder="Search ELF symbols"
-      aria-label="Search ELF symbols"
+      placeholder="{$tr('Search ELF symbols')}"
+      aria-label="{$tr('Search ELF symbols')}"
       bind:value={query}
     />{#each symbols as s}<button class="symbol" onclick={() => toggle(s.addr)}>
         {breaks.includes(s.addr & ~1) ? '●' : '○'}
@@ -104,22 +105,22 @@
         else onerror(Error('Enter a hexadecimal address'));
       }}
     >
-      <input aria-label="Breakpoint address" placeholder="0x0800…" bind:value={address} /><button>
-        Toggle
+      <input aria-label="{$tr('Breakpoint address')}" placeholder="0x0800…" bind:value={address} /><button>
+        {$tr('Toggle')}
       </button>
     </form>
     {#each breaks as a}<button onclick={() => toggle(a)}>× {hex(a)}</button>{/each}
   </section>
   <section>
-    <h4>Peripheral watch</h4>
-    <small>Peek never clears read-to-clear flags.</small>
+    <h4>{$tr('Peripheral watch')}</h4>
+    <small>{$tr('Peek never clears read-to-clear flags.')}</small>
     <form
       onsubmit={(e) => {
         e.preventDefault();
         addWatch();
       }}
     >
-      <input aria-label="Peripheral address" bind:value={watch} /><button>Watch</button>
+      <input aria-label="{$tr('Peripheral address')}" bind:value={watch} /><button>{$tr('Watch')}</button>
     </form>
     {#each values as v, i}<div>
         <code>{hex(v.addr)} → {hex(v.value)}</code>

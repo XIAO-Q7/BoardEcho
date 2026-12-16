@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onDestroy, untrack } from 'svelte';
   import {
     isEsp32S3Board,
@@ -186,7 +187,7 @@
   });
 </script>
 
-<section class="memory" aria-label="Memory viewer">
+<section class="memory" aria-label="{$tr('Memory viewer')}">
   <form
     novalidate
     onsubmit={(e) => {
@@ -194,30 +195,30 @@
       void read();
     }}
   >
-    <strong>Memory</strong>
+    <strong>{$tr('Memory')}</strong>
 
     <select
-      aria-label="Memory region"
+      aria-label="{$tr('Memory region')}"
       value={selected}
       onchange={(e) => choose(e.currentTarget.selectedIndex)}
     >
-      {#each regions as item, i}<option value={i}>{item.label}</option>{/each}
+      {#each regions as item, i}<option value={i}>{$tr(item.label)}</option>{/each}
     </select>
-    {#if s3 && !physical}<select aria-label="Memory core" bind:value={core} onchange={clear}>
-        <option value={0}>Core 0</option><option value={1}>Core 1</option>
+    {#if s3 && !physical}<select aria-label="{$tr('Memory core')}" bind:value={core} onchange={clear}>
+        <option value={0}>{$tr('Core 0')}</option><option value={1}>{$tr('Core 1')}</option>
       </select>{/if}
     <label>
-      {physical ? 'Offset' : 'Address'}<input
+      {physical ? $tr('Offset') : $tr('Address')}<input
         class="address"
-        aria-label="Memory address"
+        aria-label="{$tr('Memory address')}"
         bind:value={address}
         oninput={clear}
       />
     </label>
     <label>
-      Bytes<input
+      {$tr('Bytes')}<input
         class="length"
-        aria-label="Byte count"
+        aria-label="{$tr('Byte count')}"
         type="number"
         min="1"
         {max}
@@ -225,18 +226,18 @@
         oninput={clear}
       />
     </label>
-    <button disabled={!paused || busy}>{busy ? 'Reading…' : 'Read'}</button>
+    <button disabled={!paused || busy}>{busy ? $tr('Reading…') : $tr('Read')}</button>
     <button type="button" disabled={!capture || busy} onclick={() => capture && save(capture)}>
-      Export BIN
+      {$tr('Export BIN')}
     </button>
     {#if capture && capture.bytes.length > pageBytes}
-      <button type="button" aria-label="Previous memory page" disabled={!page} onclick={() => page--}>
+      <button type="button" aria-label="{$tr('Previous memory page')}" disabled={!page} onclick={() => page--}>
         ‹
       </button>
       <span>{page + 1} / {Math.ceil(capture.bytes.length / pageBytes)}</span>
       <button
         type="button"
-        aria-label="Next memory page"
+        aria-label="{$tr('Next memory page')}"
         disabled={(page + 1) * pageBytes >= capture.bytes.length}
         onclick={() => page++}
       >
@@ -245,16 +246,15 @@
     {/if}
   </form>
   <div class="note" aria-live="polite">
-    {#if !paused}<span>{blocked ? 'Controls unavailable.' : 'Pause to read.'}</span>{/if}
+    {#if !paused}<span>{blocked ? $tr('Controls unavailable.') : $tr('Pause to read.')}</span>{/if}
     {#if region.size}<code>{hex(region.start)} – {hex(region.start + region.size - 1)}</code> ·
     {/if}
     {#if physical}{region.space === 'nor'
-        ? 'Committed bytes only'
-        : 'Backing bytes, not dirty cache lines'}{:else if registers}Aligned 32-bit peek · max 256 B{:else}CPU
-      view · max 64 KiB{/if}
+        ? $tr('Committed bytes only')
+        : $tr('Backing bytes, not dirty cache lines')}{:else if registers}{$tr('Aligned 32-bit peek · max 256 B')}{:else}{$tr('CPU view · max 64 KiB')}{/if}
     {#if capture}
-      · Captured at {capture.position}{#if capture.previous}
-        · <b>{capture.changed} changed</b>{/if}{/if}
+      {$tr('· Captured at')} {capture.position}{#if capture.previous}
+        · <b>{capture.changed} {$tr('changed')}</b>{/if}{/if}
   </div>
   {#if error}<div class="read-error" role="alert">{error}</div>{/if}
   {#if capture}

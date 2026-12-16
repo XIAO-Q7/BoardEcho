@@ -10,13 +10,13 @@
 
 ## 生成更新日志与版本提案
 
-`version.txt` 是产品发行版号。`0.0.0` 仅为未发行标记；首个提案默认为 `0.1.0-beta.1`，不是已发布版本。Rust crate、npm 包、VS Code 扩展及协议各自保留组件版号，发行资产用产品版本和源码提交来识别。VSIX 不会发布到扩展市场。
+根 `package.json` 是当前构建的产品版本。官网、工作台、Rust crates、npm 工作区、VSIX、SDK 压缩包和便携版统一使用此版本。预演文件名附带 preview 和提交前缀。`version.txt` 是独立的发版审批标记，首次提案合并前保留 `0.0.0`，不代表对外产品号。首个候选为 `0.1.0-beta.1`。生成版本提案时同步可审查的包元数据与锁文件；`node tests/product-version.mjs` 检查一致性。协议、外部插件、实验文件及 SDK ABI 仍独立版本化，不能随产品发版强制升级。VSIX 不会自动发布到扩展市场。
 
 使用规范提交，如 `feat(gpio): 增加 ...`、`fix(timer): 修复 ...`、`perf: 优化 ...`。建议 squash 时核对标题。采用锁定的 Release Please 库从完整本地 Git 历史生成版本和中英文提交内容，无需提供个人令牌。不读取私有研发历史；`test`、`ci`、`chore` 默认隐藏。首次日志只覆盖本仓提交，发布前请在 PR 补充面向用户的首版介绍和已知限制。升级到正式版本时，经维护者审核可使用 Release Please 的 `Release-As: 0.1.0` 提交尾注指定版本，核对下次提案策略。
 
 1. 主分支推送或手动执行 `BoardEcho version proposal`，下载 `version-proposal`。若上一版本已被合入但尚未打标签，或无面向用户的更改，则等待，不重复生成。
-2. 默认不开写权限：在与提案相同的提交上建分支，审阅 `version.patch`，再用 `git apply --check` 和 `git apply` 应用，提交版本号与更新日志并开 PR。也可以本地 `npm ci --prefix tools/version --ignore-scripts` 后运行 `npm run release:propose` 查看，追加 `-- --write` 写入文件。不要在浅克隆、缺失标签或已有未提交版本改动时执行。
-3. 可选自动开 PR：仅在仓库维护者已允许 GitHub Actions 创建 PR 时，将仓库变量 `BOARDECHO_AUTO_PR` 设置为 `true`。独立写入任务只更新 `automation/boardecho-version` 的两个文件。不要在该自动化分支直接做长期改动。默认令牌创建的 PR 不保证触发其他工作流；合并前可选该分支手动验证，合并后以 main 的验证结果为准。
+2. 在与提案相同的提交上建分支，审阅 `version.patch`，再用 `git apply --check` 和 `git apply` 应用，提交版本、包元数据与更新日志并开 PR。也可本地 `npm ci --prefix tools/version --ignore-scripts` 后运行 `npm run release:propose` 查看，追加 `-- --write` 写入文件。不要在浅克隆、缺失标签或已有未提交版本改动时执行。
+3. 可选自动开 PR：仓库允许创建 PR 且 `BOARDECHO_AUTO_PR=true` 时，写入任务只接受列明的版本、日志、包元数据与锁文件。不要在 `automation/boardecho-version` 手工维护内容。首发说明写在主分支 `CHANGELOG.md` 的 first-release 标记之后，提案会将它插入首版条目。合并前验证提案，合并后以 main 验证为准。
 
 ## 人工确认与草稿
 

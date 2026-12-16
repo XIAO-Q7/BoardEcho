@@ -2,7 +2,7 @@
   "name": "boardecho",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.1.0-beta.1",
   "workspaces": [
     "packages/*"
   ],
@@ -14,6 +14,9 @@
     "check": "npm run build -w @boardecho/protocol && tsc --noEmit -p packages/local-bridge && tsc --noEmit -p packages/vscode-ext && svelte-check --tsconfig tsconfig.ui.json",
     "dev": "npm run build -w @boardecho/protocol && npm run dev -w @boardecho/web-app",
     "build:vscode": "npm run build -w @boardecho/protocol && npm run bundle -w packages/vscode-ext",
+    "build:site": "npm run build -w @boardecho/protocol && npm run build -w @boardecho/web-app && node website/build.mjs",
+    "test:site": "node tests/website.mjs",
+    "preview:site": "python3 -m http.server 4177 --bind 127.0.0.1 --directory dist/site",
     "experiment": "node tools/experiment.mjs",
     "kernel": "bash tools/build_kernel.sh",
     "assets": "bash tools/build_assets.sh",

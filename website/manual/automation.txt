@@ -1,0 +1,76 @@
+# review 把一次操作变成用例 || Turn an input into a test
+按过按钮，不代表程序处理过按钮。把你希望看到的输出写下来，下次换固件时就不必靠眼睛盯着灯了。 || A recorded press tells you what you did. Add an expected output so the next build can be checked without watching the LED.
+## record 从暂停的板子开始 || Start from a paused board
+1. 用内置 STM32 板和 ELF 或 HEX。从[点灯实验](../lab/?demo=f429-button-led-uart)开始，运行后按住并松开 B1，等灯灭了再暂停。 || Start with an ELF or HEX on a built-in STM32 target. In the [button lab](../lab/?demo=f429-button-led-uart), run, press and release B1, then pause after the light goes out.
+2. 展开 **All controls → Review case** 的录制区域，输出脚填 `gpiob.0`，期望变化填 `high,low`。留空表示要求它没有变化。 || Under **All controls → Review case**, open the recording section. Enter `gpiob.0` as the output and `high,low` as the expected transitions. Leaving the sequence blank means no changes are expected.
+3. 选 **From paused board**，检查复跑结果再保存。比较从首次输入开始，到暂停处结束。支持按键、开关和器件控件；遇到无法转换的输入会停下来。 || Choose **From paused board** and check the rerun before saving it. Comparison starts at the first input and ends where you paused. Buttons, switches and part controls can be converted. Unsupported inputs stop conversion.
+## check 复查别人的结果 || Review a result
+在 **Review case** 选 `case.json` 或 `report.json`，再提供同一份固件和外部器件模块。复查在独立 Worker 里运行，不会接管画布。 || In **Review case**, select `case.json` or `report.json` and supply the matching firmware and external modules. A separate worker runs the test without taking over your current board.
+用例建立新基线。报告还会核对之前的结果。**Evidence matches** 说明结果可复现，即使之前的测试失败了也能一致。先看 passed 或 failed，再看是否一致。 || A case creates a baseline. A report also checks the previous evidence. **Evidence matches** can mean you reproduced a failure. Read passed or failed first, then check whether the result matched.
+
+# cli 命令行实验 || Command-line tests
+以下命令在准备好的源码目录运行。用便携包时也可以在解压根目录执行，Linux 和 macOS 将 `node` 换成 `./bin/node`，Windows 换成 `bin\node.exe`。 || Run the commands from a built checkout. From a portable bundle root, replace `node` with `./bin/node` on Linux or macOS, or `bin\node.exe` on Windows.
+## first 第一次运行和复跑 || Run and repeat
+```sh
+node tools/experiment.mjs examples/automation/button.json --firmware packages/web-app/public/samples/f429-button-led-uart.elf --out run-1
+node tools/experiment.mjs run-1/case.json --firmware packages/web-app/public/samples/f429-button-led-uart.elf --out run-2
+```
+输出目录不能已存在。两次应当都通过且 `digest` 相同。打开 `report.txt` 快速看第一处差异，`report.json` 包含完整事件。用例锁定了固件摘要和电路，不会复制固件。 || Use fresh output directories. Both runs should pass with the same `digest`. Read `report.txt` for the first discrepancy and `report.json` for the events. The case pins the firmware hash and circuit; it doesn't copy the firmware.
+下条命令特意把[接线检查](../kit/examples/automation/wiring.json)交给[空循环固件](../lab/samples/f429-noop.elf)。它应该失败。如果用例对两份程序都报通过，检查你断言的是输入还是输出。 || This command deliberately runs the [wiring check](../kit/examples/automation/wiring.json) against the [no-op image](../lab/samples/f429-noop.elf). It should fail. If both versions pass your own test, check that you asserted the output rather than just the input.
+```sh
+node tools/experiment.mjs examples/automation/wiring.json --firmware packages/web-app/public/samples/f429-noop.elf
+```
+## result 让脚本判断结果 || Interpret the exit code
+- `0`：通过。`1`：观察到了不符合预期的行为，包括超时、处理器故障和意外停机。`2`：检查没有完成，先查文件、用例或执行环境。 || `0` means passed. `1` means a behaviour mismatch, including a timeout, CPU fault or unexpected stop. `2` means the check couldn't complete. Inspect the files, case and execution environment.
+- 标准输出给出 JSON 摘要。要指定接线用 `--circuit`，已有 `board` 的用例不再传接线。`--part` 加载可信器件模块，`--native` 后跟匹配的原生执行器路径。默认使用 WASM。 || Standard output contains a JSON summary. Supply `--circuit` only if the plan has no `board`. Add `--part` for a trusted device module or `--native` with a matching executable path to replace the default WASM engine.
+## plan 写一个最小用例 || Write a small case
+把下面的内容保存为 `press.json`，替换第一条命令里的用例文件，再换一个输出目录。这个例子只检查按下后的灯。要检查松开和串口，下载[完整用例](../kit/examples/automation/button.json)。 || Save this as `press.json`. Substitute it for the case in the first command and choose a new output directory. This check only covers the press. The [full case](../kit/examples/automation/button.json) also checks release and serial output.
+```press.json
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    {"op":"at", "position":12000},
+    {"op":"input", "input":{"kind":"press","part":"b1","value":true}},
+    {"op":"at", "position":24000},
+    {"op":"part", "part":"ld1", "field":"on", "equals":true}
+  ]
+}
+```
+## steps 步骤速查 || Step reference
+- `at` 前进到绝对 `position`。`atUs` 指定绝对微秒 `us`，用 `until` 限制最晚逻辑位置。位置不是毫秒，也不总是执行条数。 || `at` advances to an absolute `position`. `atUs` targets absolute microseconds in `us`, bounded by position `until`. Positions aren't milliseconds or necessarily instruction counts.
+- `input` 可提交 `press`、`switch`、`part_input` 或 STM32 的 `uart_rx`。提交之后先推进，再检查。 || `input` accepts `press`, `switch`, `part_input` or STM32 `uart_rx`. Advance after queuing an input before checking the result.
+- `waitUart` 从当前步骤起等待 `port` 发出 `text`，到 `until` 截止。默认每 256 个位置检查一次。别用它匹配已经发完的字符。 || `waitUart` watches for `text` on `port` from this step until `until`, polling every 256 positions by default. It won't match earlier output.
+- `part` 检查器件字段，`pin` 检查当前电平，`edges` 逐项比较从 `from` 到当前点的变化，不含初值。三者都用 `equals`。 || `part` reads a field, `pin` checks the current level and `edges` compares transitions since `from`, excluding the initial level. All take `equals`.
+- `register` 用 `name` 和 `equals`，`memory` 用数字 `address` 和连续十六进制串 `hex`，一次查 1–4096 字节。以检查或等待结束用例。 || `register` takes `name` and `equals`. `memory` takes a numeric `address` and a contiguous `hex` string for 1–4096 bytes. End the case with a check or wait.
+
+# mcp 连接外部 AI 客户端 || Connect an MCP client
+BoardEcho 提供本地 stdio 服务。客户端可以运行你列出的用例，不会接管打开的工作台。服务本身不调用模型，也不需要模型密钥。 || The local stdio server lets a client run the cases you list. It doesn't control an open workbench or call a model, and it needs no model key.
+## connect 先用自带工程试一次 || Try the included projects
+客户端中新增 stdio 服务。命令填 Node 24 的可执行文件，参数单独填 `tools/mcp.mjs` 的绝对路径。示例中的路径请改成自己的，不要覆盖客户端的其他配置。 || Add a stdio server to your client. Set the command to Node 24 and pass the absolute path to `tools/mcp.mjs` as one argument. Replace both example paths and keep your other client settings.
+```JSON
+{
+  "mcpServers": {
+    "boardecho": {
+      "command": "/opt/BoardEcho/bin/node",
+      "args": ["/opt/BoardEcho/tools/mcp.mjs"]
+    }
+  }
+}
+```
+可以这样问：“分别跑 wiring 和 noop，比较 PC13 和 PB0 的变化，再复跑失败的用例。”正常情况下，wiring 通过，noop 在第 5 步失败。 || Try asking: “Run wiring and noop, compare PC13 and PB0, then rerun the failing case.” Expect wiring to pass and noop to fail at step 5.
+## tools 五个工具 || The five tools
+- `boardecho_list_projects` 列出可用项目；`boardecho_describe` 以 `project` 查目标、计划和接线。 || `boardecho_list_projects` lists allowed projects. Pass `project` to `boardecho_describe` for the target, plan and wiring.
+- `boardecho_run` 以 `project` 运行实验，返回 `runId` 和结果。 || `boardecho_run` starts a test for `project` and returns a result and `runId`.
+- `boardecho_evidence` 传 `runId` 和 `section`，可选 `plan`、`steps`、`initial`、`events`、`inputs` 或 `fault`。事件可按 `channel` 过滤，按 `next` 提示翻页。 || Give `boardecho_evidence` a `runId` and a `section`: `plan`, `steps`, `initial`, `events`, `inputs` or `fault`. Filter events by `channel` and follow `next` for more pages.
+- `boardecho_rerun` 以 `runId` 复跑。`matches` 为真只表示两次一致。每个连接只保留最近四次结果，长期记录请用 CLI。 || `boardecho_rerun` repeats a `runId`. A true `matches` means agreement, not success. Only four results are retained per connection. Use the CLI for permanent records.
+## catalog 限定自己的工程 || Limit access to your project
+把 `--catalog` 和清单绝对路径作为两个参数追加。以下文件路径相对于清单目录。清单替代默认列表，改固件后重启服务以更新摘要。 || Append `--catalog` and the absolute catalogue path as separate arguments. File paths below are relative to the catalogue. It replaces the defaults. Restart after rebuilding the firmware to refresh the pinned hashes.
+```projects.json
+{"version":1,"projects":[{
+  "id":"dial", "firmware":"encoder/decoder.elf",
+  "case":"encoder/case.json", "circuit":"encoder/normal.json",
+  "parts":["encoder/quadrature.part.wasm"], "allowSteps":false
+}]}
+```
+! `allowSteps` 默认关闭。打开后，客户端可以改步骤，可能读到虚拟内存和 Flash。使用云模型时，客户端还可能发送日志和读数。只列出允许它访问的工程。 || Keep `allowSteps` off unless you want the client to replace test steps. Custom steps can read simulated memory and Flash. Cloud clients may forward logs and readings. Only list projects you're comfortable sharing.

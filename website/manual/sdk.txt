@@ -1,0 +1,92 @@
+# sdk 该选哪套 SDK？ || Which SDK do I need?
+想给板子接一个旋钮，转动时让固件读到两路脉冲，用 Part SDK。想在屏幕下方开一个面板，统计这两路脉冲，用 Tool SDK。两件事可以分开做。 || A dial that sends pulses to the firmware is a part. A panel that counts those pulses is a tool. You can build and test them separately.
+## device 器件用 C 写 || Model hardware in C
+[Part SDK](parts.html) 把器件编译成 `.part.wasm`。模块有端口、状态和仿真定时器。即使没有打开面板，接到电路里的器件也要按虚拟时间工作。 || The [Part SDK](parts.html) compiles a device to `.part.wasm`. A part has pins, state and timers. It keeps working in simulated time even when no panel is open.
+从 `Part-SDK.zip` 的 `part-sdk/` 开始，或用下一章提供的[编码器文件](parts.html#files)。需要模拟 SPI 或 I²C 器件时，先看[总线模型](devices.html)。 || Start in `part-sdk/` inside `Part-SDK.zip`, or use the [encoder files](parts.html#files) in the next chapter. For SPI and I²C, see [bus models](devices.html).
+## panel 工具用 JavaScript 写 || Write a workbench tool in JavaScript
+[Tool SDK](tools.html) 加载单文件 ES 模块，可注册面板、命令和引脚菜单。`Tool-SDK.zip` 带类型声明和示例。先从一个能显示执行位置的面板做起，不用编译工作台。 || The [Tool SDK](tools.html) accepts a single ES module that registers panels, commands or pin menus. `Tool-SDK.zip` includes type declarations and samples. Start with a position display without rebuilding the workbench.
+## none 什么时候两套都不用 || When neither is needed
+只是想重复一次按钮操作，或者检查启动日志里有没有某个字符串？先写一个 [JSON 用例](cli.html#plan)。外部客户端也可以[通过 MCP](mcp.html)运行它。 || To repeat a button press or look for a boot message, write a [JSON test](cli.html#plan). An external client can also [run it over MCP](mcp.html).
+
+# parts Part SDK：旋转编码器 || Part SDK: rotary encoder
+正交编码器有 A、B 两根输出线。转动方向变了，先跳变的那根线也会换。这个例子让 STM32 自己判断方向；把两根线对调，串口的结果也会跟着反过来。 || A quadrature encoder has two outputs, A and B. Which one changes first tells you which way the dial moved. The STM32 decides the direction. Swap the wires and its answer should reverse.
+## files 先跑预编译版本 || Start with the prebuilt files
+从 Part SDK 的 `encoder/` 取文件，或下载：[quadrature.part.wasm](../kit/part-sdk/encoder/quadrature.part.wasm)、[decoder.elf](../kit/part-sdk/encoder/decoder.elf)、[normal.json](../kit/part-sdk/encoder/normal.json)、[swap.json](../kit/part-sdk/encoder/swap.json)、[open.json](../kit/part-sdk/encoder/open.json)、[case.json](../kit/part-sdk/encoder/case.json)。 || Use the SDK’s `encoder/` directory or download [quadrature.part.wasm](../kit/part-sdk/encoder/quadrature.part.wasm), [decoder.elf](../kit/part-sdk/encoder/decoder.elf), [normal.json](../kit/part-sdk/encoder/normal.json), [swap.json](../kit/part-sdk/encoder/swap.json), [open.json](../kit/part-sdk/encoder/open.json) and [case.json](../kit/part-sdk/encoder/case.json).
+1. 打开[工作台](../lab/)，选择 F429。点 **+ .part.wasm**，加载 `quadrature.part.wasm`。这一步注册器件类型，还没接线。 || Open the [workbench](../lab/) and select F429. Use **+ .part.wasm** to load `quadrature.part.wasm`. This registers a type; it doesn't connect the pins yet.
+2. **Import circuit** 选择 `normal.json`。A 接 PD0，B 接 PD1。**Load firmware** 选 `decoder.elf`，点 **Run**。 || Use **Import circuit** with `normal.json`. A connects to PD0 and B to PD1. Choose `decoder.elf` under **Load firmware** and click **Run**.
+3. 打开 UART 看 USART1。先点 **CW**，等这一步走完再点 **CCW**。绿灯、蓝灯依次亮起，串口得到 `R+-`。`R` 是启动标记。 || Open UART and watch USART1. Click **CW**, wait for the step to finish, then **CCW**. Expect green followed by blue, and `R+-` in the console. The `R` marks startup.
+暂停后只换接线，重新加载同一个 ELF。换成 `swap.json` 应读到 `R-+`。用 `open.json` 断开 B，相同操作只有 `R`。如果三次都一样，先看当前加载的接线有没有更新。 || Pause, replace just the circuit, and reload the same ELF. With `swap.json` expect `R-+`. With B disconnected in `open.json`, expect just `R`. If all three results look alike, check that the new wiring actually took effect.
+## build 改一次脉冲间隔 || Change the pulse spacing
+在 `part-sdk/` 中打开 [encoder/quadrature.c](../kit/part-sdk/encoder/quadrature.c)。`TICK_NS` 默认 `200000u`，表示每相 200 微秒。改成 `400000u`，另存输出。需要 Zig 或带 wasm-ld 的 Clang。 || In `part-sdk/`, edit [encoder/quadrature.c](../kit/part-sdk/encoder/quadrature.c). `TICK_NS` is `200000u`, or 200 µs per phase. Change it to `400000u` and build a separate output with Zig or Clang plus wasm-ld.
+```sh
+sh build.sh encoder/quadrature.c encoder/slow.part.wasm
+```
+只下载单个文件时，把 [build.sh](../kit/part-sdk/build.sh) 放在工作目录，把 [tb_part_v1.h](../kit/part-sdk/include/tb_part_v1.h) 和 [tb_part_v1_wasm_shim.h](../kit/part-sdk/include/tb_part_v1_wasm_shim.h) 放进 `include/`，保留[头文件许可](../kit/part-sdk/LICENSE.headers)。C 文件放到 `encoder/`。 || If downloading individual files, put [build.sh](../kit/part-sdk/build.sh) in the working directory, the [API header](../kit/part-sdk/include/tb_part_v1.h) and [WASM shim](../kit/part-sdk/include/tb_part_v1_wasm_shim.h) in `include/`, and the C source in `encoder/`. Keep the [header licence](../kit/part-sdk/LICENSE.headers).
+新模块和原版的类型 ID 相同，请在新会话中单独加载。接回正常电路，采集 PD0、PD1，量相邻两相的时间差。原来的自动化用例有固定等待时间，改慢后要重新核对输入间隔和断言窗口。 || Both files declare the same type ID. Load the new one on its own in a fresh session. Restore the normal circuit and measure adjacent transitions across PD0 and PD1. The old automated case has fixed deadlines. Revisit both the input spacing and the observation window after slowing down the dial.
+## abi tb-part/1 接口 || The tb-part/1 ABI
+浏览器端模块大小上限为 8 MiB。下面以数字器件为例。头文件也预留了模拟和串行接口，当前器件插件不能依赖这些回调。 || Browser modules are limited to 8 MiB. This example uses digital pins. The header reserves analogue and serial callbacks; don't rely on them in current part plugins.
+- `tb_part_v1_get_descriptor()` 返回描述符。指定 `abi=1`、结构大小、`state_version`、类型 `id`、端口和参数描述。`quadrature` 是类型，`dial` 是本电路里的实例。电路里的 `dial.A` 必须和端口名对应。 || `tb_part_v1_get_descriptor()` returns the ABI version (1), structure size, `state_version`, type `id`, ports and schema. `quadrature` is the type; `dial` is this instance. `dial.A` in the circuit must match a declared port.
+- `create` 为每个实例分配状态、保存主机接口。`reset` 初始化相位和输出。`destroy` 释放实例。别让两只旋钮共用一个计数器。 || Allocate per-instance state and retain the host interface in `create`. Initialize phase and outputs in `reset`. Release the instance in `destroy`. Two dials shouldn't share a counter.
+- `on_input` 接收控件的键和值。`on_digital` 处理输入端变化。`drive_digital` 用端口序号输出 `0`、`1` 或高阻 `2`。编码器只需要输出，不用实现输入引脚回调。 || `on_input` receives a control key and value. `on_digital` receives input pin changes. Use `drive_digital` with the port index and `0`, `1` or high impedance (`2`). This encoder has outputs only, so it needs no digital input callback.
+- `arm_timer` 接受 token 和绝对虚拟纳秒时间。到时调用 `on_timer`，取消用 `cancel_timer`。每次只改一个相位，下一次定时用当前虚拟时间加间隔。 || `arm_timer` takes a token and an absolute deadline in virtual nanoseconds. `on_timer` runs at expiry. Use `cancel_timer` to withdraw it. Change one phase per event and schedule the next relative to the current virtual time.
+- `snapshot` 保存实例数据，`restore` 验证并恢复，状态格式变动要更新 `state_version`。`view_json` 只读。输出先报告所需长度，空间不足返回 `TB_PART_ERR_CAPACITY`，重试时再写。不要序列化指针。 || `snapshot` saves instance data. Validate it in `restore` and bump `state_version` if the format changes. Keep `view_json` read-only. Report the required length, return `TB_PART_ERR_CAPACITY` on insufficient space and write on retry. Never serialize host pointers.
+## check 从命令行核对 || Run a regression test
+在已构建的源码根目录运行。自动化输入使用实例名和控件键，例如 `{"kind":"part_input","part":"dial","key":"cw"}`。 || From a built checkout run the command below. An automated input specifies the instance and control, for example `{"kind":"part_input","part":"dial","key":"cw"}`.
+```sh
+node tools/experiment.mjs part-sdk/encoder/case.json --firmware part-sdk/encoder/decoder.elf --circuit part-sdk/encoder/normal.json --part part-sdk/encoder/quadrature.part.wasm --out dial-run
+```
+正常接线应通过。保持原用例，只换 `swap.json` 或 `open.json`，应该失败。报告绑定模块摘要；改变模块后，从未锁定的原始用例开始，不要手改旧报告。 || Normal wiring should pass. Keep the same expectations and substitute `swap.json` or `open.json` to see a failure. Reports pin the module hash. Start a changed module from the original unlocked case rather than editing an old report.
+
+# devices I²C 与 SPI 器件 || I²C and SPI devices
+先确认固件用的地址、接线和传输模式，再看器件返回的内容。以下是配套示例覆盖的功能，具体型号尚未经过用户实板验证。 || Check addresses, wiring and transfer modes before interpreting a reply. These are the behaviours covered by the examples. The specific models have not been verified by users on physical devices.
+## lcd 用 LCD1602 查第一笔写入 || Trace the first LCD write
+在 HTTPS 或 localhost 打开 F429 工作台。LCD1602 和 BME280 已随网页加载。导入 `part-sdk/devices/lcd1602.normal.json`，加载同目录的 `lcd1602.elf`。在运行前采集 PD0 和 PD1，按 I²C 解码。 || Open the F429 workbench on HTTPS or localhost. LCD1602 and BME280 ship with the browser build. Import `part-sdk/devices/lcd1602.normal.json` and load `lcd1602.elf` from the same folder. Capture PD0 and PD1 as I²C before starting.
+PD0 是 SCL，PD1 是 SDA，两线使用开漏和上拉。画面空白时，先看 `0x27` 是否应答，再看四位写入次序和背光。断开 SCL 的示例保留同一固件，预期不再成功。 || PD0 is SCL and PD1 is SDA. Both use open-drain signalling and pull-ups. For a blank screen, check the ACK at `0x27`, then the four-bit write sequence and backlight. The open-clock control keeps the firmware unchanged and should fail.
+## limits 模型做到哪一步 || Model boundaries
+- **LCD1602**：PCF8574 加 HD44780，支持两行文字、定位、清屏和背光。未覆盖读回和完整忙时序。 || **LCD1602**: PCF8574 and HD44780, two lines, positioning, clear and backlight. No reads or full busy timing.
+- **BME280**：地址 `0x76`。支持校准数据、强制和连续测量。原始样本固定，补偿运算由 MCU 里的驱动完成。 || **BME280** at `0x76`: calibration data, forced and continuous measurement. The sample is fixed; the driver on the MCU computes compensation.
+- **SSD1306**：地址 `0x3C`，128×64 单色页写入。先核对 PD2 复位。未覆盖滚屏和刷新时序。 || **SSD1306** at `0x3C`: 128×64 monochrome page writes. Check reset on PD2. Scrolling and refresh timing aren't modelled.
+- **DS3231**：地址 `0x68`，24 小时制、Alarm 1 和 PD3 中断。时钟跟随仿真时间，和电脑时间无关。 || **DS3231** at `0x68`: 24-hour calendar, Alarm 1 and interrupt on PD3. The clock follows simulated time, not the computer clock.
+- **W25Q128FV**：示例接 PD0–PD3，依次是 CLK、MOSI、CS、MISO。Mode 0，支持 ID、读写、4 KiB 擦除和忙标志。稀疏存储最多保留 16 个写入页。 || **W25Q128FV**: the example uses PD0–PD3 for CLK, MOSI, CS and MISO. Mode 0 covers ID, reads, page programming, 4 KiB erase and busy status. Sparse storage holds up to 16 programmed pages.
+! 有些示例只提供器件模块、接线和驱动构建说明，需另备驱动和固件。软件模拟总线跑通，不能据此判断片内控制器或 DMA 已经验证。 || Some examples require separate drivers and firmware. A successful bit-banged transaction tests neither the on-chip bus controller nor DMA.
+
+# tools Tool SDK：写个面板 || Tool SDK: build a panel
+先做一个只读面板。每次工作台收到状态，它就显示已经执行的数量。切走页签以后，它不需要再听这些消息。 || Build a read-only panel that shows the execution count whenever the workbench reports its state. It can stop listening when you leave the tab.
+## first 第一个插件 || Your first plugin
+把下面的代码存为 `counter.mjs`。打开[网页版工作台](../lab/)，在 **Circuit → Plugins → Load local plugin** 选择它。关闭管理窗口，点底部的 **Counter**，单步或运行几秒，数字应该变化。 || Save this as `counter.mjs`. In the [browser workbench](../lab/), open **Circuit → Plugins → Load local plugin** and choose the file. Close the manager, select **Counter** at the bottom and step or run for a few seconds. The count should change.
+```counter.mjs
+export default {
+  id: 'lab.counter', title: 'Counter', version: '1.0.0', sdk: 1,
+  activate(plugin) {
+    plugin.panel({
+      id: 'lab.count', slot: 'dock', title: 'Counter',
+      mount(root, ctx) {
+        ctx.host.onState(s => {
+          root.textContent = `Executed: ${s.executed}`;
+        });
+      }
+    });
+  }
+};
+```
+! 本地 JS 插件在页面里执行，导入时的顶层代码也会执行。只加载读过并信任的模块。改完先卸载旧版，再选新文件。 || A local JS plugin runs in the page. Top-level code runs on import. Only load modules you trust and have reviewed. Unload the old version before loading a replacement.
+## lifecycle 注册和清理 || Registration and cleanup
+插件、面板和命令各有独立的 ID 空间。用字母或数字开头，后面可用 `.`、`_` 和 `-`。版本号是字符串，SDK 版本是整数 `1`。把依赖打进单个 ES 模块，不能相对导入旁边的本地文件。 || Plugin, panel and command IDs have separate namespaces. Start with a letter or digit; `.`, `_` and `-` are also allowed after that. The version is a string and `sdk` is the integer `1`. Bundle dependencies into one ES module. Relative imports of sibling files won't work.
+`activate` 负责整个插件，`mount` 负责本次面板。两者都是同步函数，可以返回清理函数。自建定时器用 `ctx.onDispose` 清掉。异步结果回来时，检查 `ctx.signal.aborted` 以及原来的加载代次和位置。 || `activate` owns the plugin lifetime; `mount` owns a panel instance. Both are synchronous and can return cleanup functions. Register your own timer cleanup with `ctx.onDispose`. Before displaying async results check `ctx.signal.aborted`, generation and position.
+`dock` 表示底部页签，`inspect` 放在 **Debug & Inspect**。`dock` 可设 `keepAlive:true`，代价是隐藏后仍在工作。`visible` 和 `badge` 只读视图，别在其中发请求。 || Use `dock` for a bottom tab or `inspect` inside **Debug & Inspect**. A `dock` with `keepAlive:true` stays active while hidden. Keep `visible` and `badge` pure; don't issue requests inside them.
+## host 从哪里取数据 || Read the right data
+- `ctx.view()` 返回当前视图。`snapshot` 可能为空，`controlled` 表示当前不能自行控制。用 `ctx.host.lastLoad` 核对实际加载的固件，别读待应用的草稿。 || `ctx.view()` returns the current view. `snapshot` can be empty; `controlled` indicates that control is unavailable. Check `ctx.host.lastLoad` for the actual loaded session, not a pending draft.
+- 用 `onState`、`onFrame`、`onCapabilities`、`onError` 订阅宿主。上下文释放时会清理这些订阅。可下载[完整状态面板](../kit/examples/plugins/session-meter.mjs)查看 PC 和仿真时间。 || Subscribe through `onState`, `onFrame`, `onCapabilities` and `onError` on the host. Context disposal removes these subscriptions. Download [Session Meter](../kit/examples/plugins/session-meter.mjs) to inspect PC and simulated time.
+- 停机后用 `ctx.host.inspect` 读内存或寄存器，带上 `generation` 和 `position`。读取期间若发生复位、单步或换板，丢弃旧响应。不要为了刷新面板去推进仿真。 || While paused, pass `generation` and `position` to `ctx.host.inspect` to read memory or registers. Discard stale responses after a reset, step or target change. Don't advance the simulation to refresh a display.
+## actions 命令与引脚菜单 || Commands and pin actions
+`ctx.command(id, handler)` 注册命令。调用方先用 `ctx.has(id)` 检查，再用 `await ctx.call(id, payload)`。例如[Flash Reader](../kit/examples/plugins/flash-reader.mjs) 提供 `memory.open`，需先停用 Memory Viewer。试完先停用示例再恢复原版。 || Register a command with `ctx.command(id, handler)`. Check `ctx.has(id)` before `await ctx.call(id, payload)`. [Flash Reader](../kit/examples/plugins/flash-reader.mjs) provides `memory.open`. Disable Memory Viewer first, then disable the sample before restoring the original.
+`ctx.pinAction` 接收 `id`、`title`、`run(pin)`。采集时用 `pin.id`，例如 `gpiob.0`。在异步事件处理函数里调用下面的接口，结束时调用返回的停止函数。一次只占用一组采集。 || `ctx.pinAction` takes `id`, `title` and `run(pin)`. Capture by `pin.id`, such as `gpiob.0`. Inside an async event handler use the subscription below. Call the returned stop function when done. Only one capture can own the board at a time.
+```JavaScript
+const stop = await ctx.signals.subscribe(
+  { pins: ['gpioc.13', 'gpiob.0'], uart: true },
+  batch => console.log(batch.events, batch.dropped)
+);
+// In the same scope, when capture is complete:
+// await stop();
+```
+第一批给出初值。处理完每批事件再判断 `ended`。`dropped` 不为零时不要跨缺口拼波形。需要总线解码时，在订阅选项加入 `bus`，同时把对应的线列进 `pins`。 || The first batch gives initial values. Process events before checking `ended`. Don't join a trace across missing events if `dropped` is nonzero. For bus decoding add `bus` to the options and include its lines in `pins`.

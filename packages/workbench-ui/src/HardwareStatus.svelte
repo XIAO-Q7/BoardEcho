@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   // Explicit catalog, not a guess based on digits in a display name. Remove an
   // entry only after recording a user's comparison for that hardware model.
   const pending = new Set([
@@ -16,8 +17,8 @@
 </script>
 
 {#if pending.has(type)}
-  <span data-hw-pending={type} title="No user hardware test recorded for this model · 尚无用户硬件实测记录">
-    未经用户实测
+  <span data-hw-pending={type} title={$tr('Not tested on hardware by users')}>
+    {$tr('Not tested on hardware by users')}
   </span>
 {/if}
 

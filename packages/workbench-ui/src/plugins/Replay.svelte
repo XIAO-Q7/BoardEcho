@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { type TranscriptBundle, type PluginContext } from '@boardecho/protocol';
   let { ctx }: { ctx: PluginContext } = $props();
   const host = $derived(ctx.host);
@@ -34,10 +35,10 @@
 
 {#if ctx.view().tab === 'Replay'}
   <div class="dock-line">
-    <strong>Deterministic input replay</strong><button onclick={() => record()}>
-      Capture summary
-    </button><button onclick={() => record(true)}>Export transcript</button><label class="file-btn">
-      Import transcript<input
+    <strong>{$tr('Deterministic input replay')}</strong><button onclick={() => record()}>
+      {$tr('Capture summary')}
+    </button><button onclick={() => record(true)}>{$tr('Export transcript')}</button><label class="file-btn">
+      {$tr('Import transcript')}<input
         type="file"
         accept=".json"
         onchange={async (e) => {
@@ -65,14 +66,14 @@
         }}
       />
     </label>
-    <label><input type="checkbox" bind:checked={force} /> Force mismatch</label><button
+    <label><input type="checkbox" bind:checked={force} /> {$tr('Force mismatch')}</label><button
       disabled={!bundle || controlled || !snapshot}
       onclick={replay}
     >
-      Replay inputs
+      {$tr('Replay inputs')}
     </button>
   </div>
   <p class="readout" role="status" data-testid="replay-status">
-    {summary || 'Inputs are recorded automatically.'}{#if bundle}
-      · {bundle.inputs.length} inputs · {bundle.target} · SHA-256 {bundle.firmware_sha256.slice(0, 12)}…{/if}
+    {summary || $tr('Inputs are recorded automatically.')}{#if bundle}
+      · {bundle.inputs.length} {$tr('inputs ·')} {bundle.target} · SHA-256 {bundle.firmware_sha256.slice(0, 12)}…{/if}
   </p>{/if}

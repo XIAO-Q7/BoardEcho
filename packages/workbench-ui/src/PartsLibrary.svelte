@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { PartSchema } from '@boardecho/protocol';
   import { names } from './circuit';
   import HardwareStatus from './HardwareStatus.svelte';
@@ -38,7 +39,7 @@
         summary,
         title,
         pins,
-        search: [title, p.type, pins, summary, alias, group].join(' ').toLowerCase(),
+        search: [title, p.type, pins, summary, alias, group, $tr(title), $tr(summary), $tr(group)].join(' ').toLowerCase(),
       };
     }),
   );
@@ -68,36 +69,36 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-label="Parts library">
+<dialog bind:this={dialog} aria-label="{$tr('Parts library')}">
   <header>
     <div>
-      <div class="eyebrow">Circuit canvas</div>
-      <h2>Parts library</h2>
+      <div class="eyebrow">{$tr('Circuit canvas')}</div>
+      <h2>{$tr('Parts library')}</h2>
     </div>
-    <button aria-label="Close parts library" onclick={() => dialog.close()}>×</button>
+    <button aria-label="{$tr('Close parts library')}" onclick={() => dialog.close()}>×</button>
   </header>
   <input
     type="search"
-    aria-label="Search parts"
-    placeholder="Search name, function or pin…"
+    aria-label="{$tr('Search parts')}"
+    placeholder="{$tr('Search name, function or pin…')}"
     bind:this={field}
     bind:value={query}
     onkeydown={(e) => {
       if (e.key === 'Enter' && !e.isComposing && results.length === 1) choose(results[0].p.type);
     }}
   />
-  <nav aria-label="Part category">
+  <nav aria-label="{$tr('Part category')}">
     {#each ['All', ...new Set(items.map((i) => i.group))] as g}<button
         aria-pressed={category === g}
         onclick={() => (category = g)}
       >
-        {g}
+        {$tr(g)}
       </button>{/each}
   </nav>
   <div class="catalog">
     {#each results as item (item.p.type)}
       {@const type = item.p.type}
-      <button class="tile" aria-label={'Add ' + item.title} onclick={() => choose(type)}>
+      <button class="tile" aria-label={$tr('Add') + ' ' + $tr(item.title)} onclick={() => choose(type)}>
         <svg
           aria-hidden="true"
           viewBox="0 0 80 56"
@@ -195,17 +196,17 @@
           {/if}
         </svg>
         <span>
-          <strong>{item.title}</strong><HardwareStatus {type} /><span>{item.summary}</span><small>
-            {item.pins || 'No terminals'}
+          <strong>{$tr(item.title)}</strong><HardwareStatus {type} /><span>{$tr(item.summary)}</span><small>
+            {item.pins || $tr('No terminals')}
           </small>
         </span>
       </button>
     {:else}<div class="empty">
-        <p>No matching parts</p>
-        <button onclick={clear}>Clear filters</button>
+        <p>{$tr('No matching parts')}</p>
+        <button onclick={clear}>{$tr('Clear filters')}</button>
       </div>{/each}
   </div>
-  <footer>{results.length} / {items.length} parts · Choose a part to add it to the draft.</footer>
+  <footer>{results.length} / {items.length} {$tr('parts · Choose a part to add it to the draft.')}</footer>
 </dialog>
 
 <style>

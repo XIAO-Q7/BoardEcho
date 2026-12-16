@@ -1,0 +1,35 @@
+name: 故障报告 / Bug report
+description: 提供一个可复查的最小实验。 / Share a minimal reproducible experiment.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 请先移除私有固件、工程路径、Flash 内容和带令牌的本机网址。Never post proprietary firmware, private paths, Flash data or a bridge URL.
+  - type: input
+    id: build
+    attributes:
+      label: 版本与环境 / Version and environment
+      description: 产品版本、浏览器或操作系统、Web / Native / VS Code。Include the build or commit if known.
+    validations:
+      required: true
+  - type: textarea
+    id: circuit
+    attributes:
+      label: 板型和固件 / Board and image
+      description: 板型、启动方式、示例名称或可分享的固件版本、接线及外部模块。Target, boot mode, sample or build, wiring and modules.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重现步骤 / Steps to reproduce
+      placeholder: 从复位开始，列出输入、顺序和观察点。Start from reset, then list inputs and checkpoints.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 期望与实际结果 / Expected vs actual
+      description: 标明哪些是实板观测，哪些是仿真；可附脱敏波形或首个故障。Separate hardware observations from simulator results.
+    validations:
+      required: true

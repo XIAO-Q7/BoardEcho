@@ -13,7 +13,9 @@ if (existsSync('.git') && !execFileSync('git', ['status', '--porcelain', '-uall'
 }
 const kernel = await WasiKernelNode.create();
 try {
-  const features = kernel.call('describe', { catalog: true }).features;
+  const { features, kernel_version } = kernel.call('describe', { catalog: true });
+  assert.equal(kernel_version, JSON.parse(await readFile('package.json', 'utf8')).version);
+  assert.equal(manifest.product_version, kernel_version);
   assert.equal(features.jit, false);
   assert.deepEqual(features, manifest.features);
   for (const f of ['core.wasm', 'processors.json', 'esp32s3-processors.json']) {
@@ -23,7 +25,9 @@ try {
       assert.ok((await readFile(`${dist}/kernel/${f}`)).equals(data), `Unexpected engine in ${dist}/${f}`);
     }
   }
-  assert.ok(!(await readFile(`${engine}/core.wasm`)).includes(await readFile('tools/dependencies.lock.json')));
+  assert.ok(
+    !(await readFile(`${engine}/core.wasm`)).includes(await readFile('tools/dependencies.lock.json')),
+  );
   const samples = await readdir(`${web}/samples`);
   const demos = samples.filter((s) => s.endsWith('.elf'));
   assert.equal(demos.length, 13);
@@ -36,7 +40,8 @@ try {
     assert.equal(config.board, target);
     assert.equal(config.firmwarePath, name);
     const base64 = bytes.toString('base64');
-    const options = target === 'esp32s3' ? { boot_mode: 'ram_download', elf: { base64 } } : { firmware_base64: base64 };
+    const options =
+      target === 'esp32s3' ? { boot_mode: 'ram_download', elf: { base64 } } : { firmware_base64: base64 };
     const use_reference_board = board.use_reference_board ?? true;
     assert.equal(kernel.call('load', { target, board, use_reference_board, ...options }).target, target, id);
   }
@@ -47,7 +52,9 @@ try {
     const data = await readFile(`${web}/notices/${notice}`);
     assert.ok((await readFile(`packages/vscode-ext/dist/notices/${notice}`)).equals(data));
   }
-  console.log(`PASS bundle: engine provenance, web/extension parity, ${demos.length} demo loads, switch and notices`);
+  console.log(
+    `PASS bundle: engine provenance, web/extension parity, ${demos.length} demo loads, switch and notices`,
+  );
 } finally {
   await kernel.dispose();
 }

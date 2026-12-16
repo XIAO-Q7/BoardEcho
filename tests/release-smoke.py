@@ -21,6 +21,8 @@ def portable(folder, work):
         path, = folder.glob(f'BoardEcho-*-{name}.zip')
         with zipfile.ZipFile(path) as archive:
             archive.extractall(work / name)
+            if archive.read('VERSION').decode().strip() != json.loads((ROOT / 'package.json').read_bytes())['version']:
+                raise ValueError(f'Wrong version in {name}')
     run(['node', 'tests/first-lab.mjs'], cwd=ROOT,
         env={**os.environ, 'BOARDECHO_TEST_WEB': str(work / 'Web')})
     run(['node', 'node_modules/typescript/bin/tsc', '-p', work / 'Tool-SDK'], cwd=ROOT)
@@ -48,6 +50,9 @@ def native(folder, target, work):
         with tarfile.open(file) as tar:
             tar.extractall(work, filter='data')
         work = work / 'BoardEcho'
+    product = json.loads((ROOT / 'package.json').read_bytes())['version']
+    if (work / 'VERSION').read_text('utf8').splitlines()[0] != product or json.loads((work / 'package.json').read_bytes())['version'] != product:
+        raise ValueError('Wrong portable product version')
     node = work / 'bin' / ('node' + ext)
     board = work / 'bin' / ('boardecho-board' + ext)
     run([node, ROOT / 'tests/portable-bridge.mjs'], cwd=work)

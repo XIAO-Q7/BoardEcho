@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "types": ["svelte", "vite/client", "node"],
     "allowJs": true,
+    "resolveJsonModule": true,
     "isolatedModules": true
   },
   "include": [

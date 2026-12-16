@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import {
     SvelteFlow,
     Background,
@@ -246,9 +247,9 @@
               ? p.type === 'lan8742a'
                 ? 0
                 : leftParts.some((x) => x.type === 'lan8742a')
-                  ? 225 + (idx - 1) * 106
-                  : 40 + idx * 106
-              : (idx % 4) * 104 + 12,
+                  ? 235 + (idx - 1) * 126
+                  : 40 + idx * 126
+              : (idx % 4) * 126 + 12,
           },
           data: {
             schema: catalog.find((c) => c.type === p.type),
@@ -583,18 +584,18 @@
 <svelte:window onkeydown={editKey} />
 <section class="canvas-pane">
   <div class="canvas-bar">
-    <div class="label">Circuit canvas</div>
+    <div class="label">{$tr('Circuit canvas')}</div>
     {#if pinActions.length}<button
         onclick={() => pinMenu(net?.pins.find((id) => owner(id) === 'mcu') ?? probe)}
       >
-        Pin tools
+        {$tr('Pin tools')}
       </button>{/if}
     <span class="divider"></span><button onclick={() => library.open()} disabled={busy} class="browse">
-      Browse parts
+      {$tr('Browse parts')}
     </button>
-    <select aria-label="Part library" bind:value={kind}>
-      {#each available as c}<option value={c.type}>{c.display_name ?? names[c.type] ?? c.type}</option>{/each}
-    </select><button onclick={() => add(kind)}>＋ Add</button><button
+    <select aria-label="{$tr('Part library')}" bind:value={kind}>
+      {#each available as c}<option value={c.type}>{$tr(c.display_name ?? names[c.type] ?? c.type)}</option>{/each}
+    </select><button onclick={() => add(kind)}>{$tr('＋ Add')}</button><button
       disabled={busy}
       onclick={() => fileInput.click()}
     >
@@ -603,45 +604,45 @@
       hidden
       type="file"
       accept=".wasm"
-      aria-label="Import part plugin"
+      aria-label="{$tr('Import part plugin')}"
       bind:this={fileInput}
       onchange={(e) => importPlugin(e.currentTarget.files?.[0])}
     />
     <div class="edit-tools">
       <button
-        title="Undo · Ctrl/⌘ Z"
-        aria-label="Undo"
+        title="{$tr('Undo · Ctrl/⌘ Z')}"
+        aria-label="{$tr('Undo')}"
         disabled={busy || !past.length}
         onclick={() => moveHistory()}
       >
         ↶
       </button>
       <button
-        title="Redo · Ctrl/⌘ Shift Z"
-        aria-label="Redo"
+        title="{$tr('Redo · Ctrl/⌘ Shift Z')}"
+        aria-label="{$tr('Redo')}"
         disabled={busy || !future.length}
         onclick={() => moveHistory(true)}
       >
         ↷
       </button>
       <button
-        title="Copy selected part · Ctrl/⌘ C"
-        aria-label="Copy part"
+        title="{$tr('Copy selected part · Ctrl/⌘ C')}"
+        aria-label="{$tr('Copy part')}"
         disabled={!canCopy}
         onclick={copyPart}
       >
-        Copy
+        {$tr('Copy')}
       </button>
       <button
-        title="Paste without wires or keys · Ctrl/⌘ V"
-        aria-label="Paste part"
+        title="{$tr('Paste without wires or keys · Ctrl/⌘ V')}"
+        aria-label="{$tr('Paste part')}"
         disabled={!copied}
         onclick={pastePart}
       >
-        Paste
+        {$tr('Paste')}
       </button>
     </div>
-    <button onclick={del} disabled={(!part || part.locked) && (!net || lockedWire)}> Delete </button><span
+    <button onclick={del} disabled={(!part || part.locked) && (!net || lockedWire)}> {$tr('Delete')} </button><span
       class="grow"
     ></span><button
       onclick={() => {
@@ -655,28 +656,28 @@
         void tick().then(fit);
       }}
     >
-      Auto-layout
-    </button><button onclick={() => fit()}>Fit view</button><button
+      {$tr('Auto-layout')}
+    </button><button onclick={() => fit()}>{$tr('Fit view')}</button><button
       disabled={!dirty}
       onclick={() => {
         importDraft(saved, layout);
         msg = '';
       }}
     >
-      Revert
-    </button><button class="save" disabled={!dirty || busy} onclick={save}>Validate &amp; Save</button>
+      {$tr('Revert')}
+    </button><button class="save" disabled={!dirty || busy} onclick={save}>{$tr('Validate & Save')}</button>
   </div>
-  <dialog class="pin-dialog" bind:this={menu} aria-label="Pin tools">
+  <dialog class="pin-dialog" bind:this={menu} aria-label="{$tr('Pin tools')}">
     <div class="dock-line">
-      <strong>Pin tools</strong><span class="grow"></span><button
-        aria-label="Close pin tools"
+      <strong>{$tr('Pin tools')}</strong><span class="grow"></span><button
+        aria-label="{$tr('Close pin tools')}"
         onclick={() => menu.close()}
       >
-        Close
+        {$tr('Close')}
       </button>
     </div>
     <div class="dock-line">
-      <select aria-label="Probe pin" bind:value={probe}>
+      <select aria-label="{$tr('Probe pin')}" bind:value={probe}>
         {#each meta.pins as p}<option value={p.id}>{p.label} · {p.id}</option>{/each}
       </select>
       {#each pinActions as action (action.id)}<button
@@ -692,7 +693,7 @@
             }
           }}
         >
-          {action.title}
+          {$tr(action.title)}
         </button>{/each}
     </div>
   </dialog>
@@ -745,7 +746,7 @@
     {#if part || net}<aside class="inspector">
         <button
           class="closer"
-          aria-label="Close inspector"
+          aria-label="{$tr('Close inspector')}"
           onclick={() => {
             selected = '';
             netIndex = -1;
@@ -753,12 +754,12 @@
         >
           ×
         </button>
-        <div class="eyebrow">Inspector</div>
+        <div class="eyebrow">{$tr('Inspector')}</div>
         {#if part}<h3>
-            {part.id} <small>{part.locked ? 'Locked' : (names[part.type!] ?? part.type)}</small>
+            {part.id} <small>{part.locked ? $tr('Locked') : $tr(names[part.type!] ?? part.type ?? '')}</small>
           </h3>
           <label>
-            Part ID<input
+            {$tr('Part ID')}<input
               disabled={part.locked}
               value={part.id}
               onchange={(e) => rename(e.currentTarget.value)}
@@ -766,31 +767,31 @@
           </label>
           {#if part.type === 'button'}
             <label>
-              Key
+              {$tr('Key')}
               <select
-                aria-label="Keyboard binding"
+                aria-label="{$tr('Keyboard binding')}"
                 disabled={busy}
                 value={pos[part.id]?.key ?? ''}
                 onchange={(e) => bindButton(e.currentTarget.value)}
               >
-                <option value="">Unbound</option>
+                <option value="">{$tr('Unbound')}</option>
                 {#each keyLabels as [code, label]}
                   {@const taken = bindings.has(code) && bindings.get(code) !== part.id}
-                  <option value={code} disabled={taken}>{label}{taken ? ' · in use' : ''}</option>
+                  <option value={code} disabled={taken}>{label}{taken ? $tr('· in use') : ''}</option>
                 {/each}
               </select>
             </label>
             <small>
               {pos[part.id]?.key && !cx.binding(part.id)
-                ? 'Invalid or duplicate key. Choose another.'
-                : 'While running · overrides Gamepad. Save to keep.'}
+                ? $tr('Invalid or duplicate key. Choose another.')
+                : $tr('While running · overrides Gamepad. Save to keep.')}
             </small>
           {/if}
           {#if schema && Object.keys(schema.params).length}<button
               class="inspector-config"
               onclick={() => configure(part!.id)}
             >
-              Configure parameters…
+              {$tr('Configure parameters…')}
             </button>{/if}
           {#each Object.entries(schema?.params ?? {}) as [k, v]}<label>
               {v.label ?? k}{#if v.options}<select
@@ -821,10 +822,10 @@
                 connect={joinPins}
               />{/key}
           {/if}
-        {:else if net}<h3>Net {netIndex + 1} <small>{lockedWire ? 'Locked' : ''}</small></h3>
+        {:else if net}<h3>{$tr('Net')} {netIndex + 1} <small>{lockedWire ? $tr('Locked') : ''}</small></h3>
           <p>{net.pins.join(' ↔ ')}</p>
           <label>
-            Pull<select
+            {$tr('Pull')}<select
               disabled={net.locked}
               value={net.pull ?? 'none'}
               onchange={(e) =>
@@ -845,12 +846,12 @@
   <footer class="canvas-foot" class:error>
     <span data-testid="circuit-status" role="status">
       {msg ||
-        (dirty ? 'Unsaved draft' : snapshot?.wiring_pending ? 'Saved · pending reload' : 'Saved circuit')}
+        (dirty ? $tr('Unsaved draft') : snapshot?.wiring_pending ? $tr('Saved · pending reload') : $tr('Saved circuit'))}
     </span>
     {#if receipt && receipt.generation === snapshot?.generation}
-      <span data-testid="input-receipt">Accepted: {receipt.text}</span>
+      <span data-testid="input-receipt">{$tr('Accepted:')} {receipt.text}</span>
     {/if}
-    <span>{model.parts.length} parts · {model.nets.length} nets · drag pins to wire</span>
+    <span>{model.parts.length} {$tr('parts ·')} {model.nets.length} {$tr('nets · drag pins to wire')}</span>
   </footer>
 </section>
 

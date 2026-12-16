@@ -1,0 +1,18 @@
+name: 新板型、器件或建议 / Feature request
+description: 哪个实验目前做不了？ / What experiment is blocked?
+title: "[Request] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 使用场景 / Use case
+      description: 想验证什么？现在卡在哪里？ What would you like to check, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 最小验证方法 / Acceptance example
+      description: 请给出型号、接口、可公开的参考资料和预期信号。Public references and expected signals only. Do not attach private images or traces.
+    validations:
+      required: true

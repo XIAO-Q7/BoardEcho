@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Language from './Language.svelte';
+  import { translate as tr } from './locale';
   import { onMount, untrack } from 'svelte';
   import type {
     WorkbenchHost,
@@ -453,16 +455,17 @@
 </script>
 
 <div class="workbench" data-mode={mode} class:guided class:focused={guided && !expanded}>
+  {#if mode === 'vscode'}<Language />{/if}
   <div class="control-row">
     {#if guided}
       <button class="lab-tools" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
-        {expanded ? 'Focus lab' : 'All controls'}
+        {expanded ? $tr('Focus lab') : $tr('All controls')}
       </button>
       {#if !expanded}<strong class="lab-title">STM32F429ZI</strong>{/if}
     {/if}
     <label class="field">
-      <span>Target board</span><select
-        aria-label="Target board"
+      <span>{$tr('Target board')}</span><select
+        aria-label="{$tr('Target board')}"
         value={target}
         disabled={blocked}
         onchange={(e) => {
@@ -477,14 +480,14 @@
         }}
       >
         {#each desc?.boards ?? [] as b}<option value={b.id}>
-            {b.name}{b.dynamic ? ' · PACK' : ''}
+            {b.name}{b.dynamic ? $tr('· PACK') : ''}
           </option>{/each}
       </select>
     </label>
-    <label class="file-btn" title="Import Chip Pack">
+    <label class="file-btn" title="{$tr('Import Chip Pack')}">
       + .chip.toml<input
         type="file"
-        aria-label="Import Chip Pack"
+        aria-label="{$tr('Import Chip Pack')}"
         accept=".toml"
         disabled={pending}
         onchange={(e) => {
@@ -509,24 +512,24 @@
     </label>
     {#if isS3 && (mode === 'web' || (onSetS3Setting && caps?.esp32s3))}
       <button aria-expanded={hardware} disabled={blocked} onclick={() => (hardware = !hardware)}>
-        Hardware
+        {$tr('Hardware')}
       </button>
     {/if}
     {#if isS3 && mode === 'web' && hardware}
       <div class="board-options">
-        <span class="eyebrow">Next firmware load</span>
+        <span class="eyebrow">{$tr('Next firmware load')}</span>
         <label class="field">
-          <span>Boot mode</span><select bind:value={bootMode}>
-            <option value="ram_download">RAM download · 40 MHz</option>
-            <option value="ram_elf">Direct RAM · 160 MHz</option><option value="flash_boot">
-              Flash boot
+          <span>{$tr('Boot mode')}</span><select bind:value={bootMode}>
+            <option value="ram_download">{$tr('RAM download · 40 MHz')}</option>
+            <option value="ram_elf">{$tr('Direct RAM · 160 MHz')}</option><option value="flash_boot">
+              {$tr('Flash boot')}
             </option>
           </select>
         </label>
         <label><input type="checkbox" bind:checked={openeth} /> open_eth</label>
         {#if bootMode === 'flash_boot'}
           <label class="field">
-            <span>Flash profile</span><select bind:value={flashProfile}>
+            <span>{$tr('Flash profile')}</span><select bind:value={flashProfile}>
               <option>dev-nor-ro</option><option>dev-nor-rw</option>
             </select>
           </label>
@@ -536,14 +539,14 @@
             </select>
           </label>
           <label class="file-btn">
-            Boot ROM<input type="file" accept=".bin" onchange={(e) => (rom = e.currentTarget.files?.[0])} />
+            {$tr('Boot ROM')}<input type="file" accept=".bin" onchange={(e) => (rom = e.currentTarget.files?.[0])} />
           </label>
         {/if}
       </div>
     {/if}
     {#if mode === 'vscode'}
       {#if hardware && isS3 && onSetS3Setting && caps?.esp32s3}
-        <label title="Changing Ethernet reloads firmware.">
+        <label title="{$tr('Changing Ethernet reloads firmware.')}">
           <input
             type="checkbox"
             checked={caps.esp32s3.openeth}
@@ -556,16 +559,16 @@
         </label>
       {/if}
       <button disabled={blocked} onclick={() => guarded(async () => onLoadFirmware?.())}>
-        Load firmware
+        {$tr('Load firmware')}
       </button>
       <button onclick={() => guarded(async () => onStartDebug?.())}>
-        {isS3 ? 'Start ESP32-S3 GDB' : 'Start Cortex-Debug'}
+        {isS3 ? $tr('Start ESP32-S3 GDB') : $tr('Start Cortex-Debug')}
       </button>
     {:else}
       {#if targetSamples.length > 0}<label class="field">
-          <span>Built-in demo</span><select
+          <span>{$tr('Built-in demo')}</span><select
             disabled={blocked || meta?.dynamic}
-            aria-label="Built-in demo"
+            aria-label="{$tr('Built-in demo')}"
             value={sample}
             onchange={(e) => {
               const next = e.currentTarget.value;
@@ -578,15 +581,15 @@
               guarded(() => demo(next)).finally(() => (pending = false));
             }}
           >
-            <option disabled value="">Custom firmware</option>{#each targetSamples as item}<option
+            <option disabled value="">{$tr('Custom firmware')}</option>{#each targetSamples as item}<option
                 value={item.id}
               >
-                {item.label}
+                {$tr(item.label)}
               </option>{/each}
           </select>
         </label>{/if}
       <label class="file-btn">
-        Load firmware<input
+        {$tr('Load firmware')}<input
           type="file"
           accept={isS3 ? (bootMode === 'flash_boot' ? '.bin' : '.elf') : '.elf,.hex,.bin'}
           disabled={blocked}
@@ -604,7 +607,7 @@
         />
       </label>
       {#if !isS3}<details class="bin">
-          <summary>BIN address</summary><input aria-label="BIN load address" bind:value={binAddr} />
+          <summary>{$tr('BIN address')}</summary><input aria-label="{$tr('BIN load address')}" bind:value={binAddr} />
         </details>{/if}
     {/if}
     <span class="grow"></span>
@@ -621,36 +624,36 @@
         disabled={!snapshot || blocked || running || !!snapshot.stop_evidence}
         onclick={() => guarded(() => (resume ? host.resume() : host.run()))}
       >
-        {resume ? '▶ Continue' : '▶ Run'}
+        {resume ? $tr('▶ Continue') : $tr('▶ Run')}
       </button>
-      <button disabled={!running || blocked} onclick={() => guarded(() => host.pause())}>Pause</button>
+      <button disabled={!running || blocked} onclick={() => guarded(() => host.pause())}>{$tr('Pause')}</button>
       <button
         disabled={!snapshot || running || blocked || !!snapshot.stop_evidence}
         onclick={() => guarded(() => host.step())}
       >
-        Step
+        {$tr('Step')}
       </button>
       {#if !isS3 || (loadedImage && 'boot_mode' in loadedImage && loadedImage.boot_mode === 'flash_boot')}<button
           disabled={!snapshot || blocked || (isS3 && running)}
-          title="Reset volatile state and keep committed Flash"
+          title="{$tr('Reset volatile state and keep committed Flash')}"
           onclick={() => guarded(() => host.reset())}
         >
-          Reset
+          {$tr('Reset')}
         </button>{/if}
       <button
         disabled={!snapshot || blocked}
-        title="Reload the original firmware and wiring. Discards unsaved Flash changes."
+        title="{$tr('Reload the original firmware and wiring. Discards unsaved Flash changes.')}"
         onclick={() => guarded(reload)}
       >
-        {snapshot?.wiring_pending ? 'Apply & reload' : 'Reload'}
+        {snapshot?.wiring_pending ? $tr('Apply & reload') : $tr('Reload')}
       </button>
     </div>
   </div>
   <div class="telemetry">
-    <b class="state-pill" class:running={status.includes('Running')}><i></i>{status}</b><span>
+    <b class="state-pill" class:running={status.includes('Running')}><i></i>{$tr(status)}</b><span>
       PC <code>{hex(snapshot?.pc)}</code>
-    </span><span>Executed <code data-testid="executed">{snapshot?.executed ?? 0}</code></span><span>
-      Virtual time <code data-testid="virtual-time">
+    </span><span>{$tr('Executed')} <code data-testid="executed">{snapshot?.executed ?? 0}</code></span><span>
+      {$tr('Virtual time')} <code data-testid="virtual-time">
         {((snapshot?.simulated_seconds ?? 0) * 1000).toFixed(3)} ms
       </code>
     </span>
@@ -658,12 +661,12 @@
       class="speed-control"
       title={snapshot?.ips
         ? `Target ${formatTargetSpeed(targetSpeed)} · Estimated actual ${formatActualSpeed(snapshot.actual_speed, status === 'Running')} (~${formatIps(snapshot.ips)})`
-        : 'Target simulation speed and estimated actual speed'}
+        : $tr('Target simulation speed and estimated actual speed')}
     >
       <label>
-        <span>Speed</span><input
+        <span>{$tr('Speed')}</span><input
           type="range"
-          aria-label="Target speed"
+          aria-label="{$tr('Target speed')}"
           disabled={!snapshot || blocked}
           min="0"
           max={SPEED_STOPS.length - 1}
@@ -677,7 +680,7 @@
       </label><code class="speed-target" data-testid="target-speed">
         {formatTargetSpeed(targetSpeed)}
       </code><span class="speed-actual">
-        Actual <code data-testid="actual-speed">
+        {$tr('Actual')} <code data-testid="actual-speed">
           {disconnected || controlled ? '—' : formatActualSpeed(snapshot?.actual_speed, status === 'Running')}
         </code>
       </span>
@@ -685,13 +688,13 @@
     <span class="grow"></span>
     {#if active && 'boot_mode' in active}<b>
         ESP32-S3 {active.boot_mode === 'ram_download'
-          ? 'RAM download'
+          ? $tr('RAM download')
           : active.boot_mode === 'ram_elf'
             ? 'RAM ELF'
-            : 'Flash boot'}
+            : $tr('Flash boot')}
       </b>{/if}
     {#if carrier}<span>{carrier}</span>{/if}
-    {#if active && 'openeth' in active && active.openeth}<b> open_eth enabled </b>{/if}
+    {#if active && 'openeth' in active && active.openeth}<b> {$tr('open_eth enabled')} </b>{/if}
     <small data-testid="loaded-image" title={imageId ? `Loaded SHA-256: ${imageId}` : undefined}>
       {firmware}{imageId ? ` · ${imageId.slice(0, 12)}` : ''}
     </small>{#if caps?.gdbServer}<code>
@@ -700,23 +703,23 @@
   </div>
   {#if disconnected && confirmedAt}
     <div class="bench-notice" role="status">
-      Connection lost. Last confirmed at {new Date(confirmedAt).toLocaleTimeString()}. Readings are frozen.
+      {$tr('Connection lost. Last confirmed at')} {new Date(confirmedAt).toLocaleTimeString()}{$tr('. Readings are frozen.')}
     </div>
   {:else if active && active === draftImage && !snapshot?.wiring_pending}
     <div class="bench-notice" role="status">
-      Loaded from an unsaved circuit. Export evidence captures the loaded wiring, not later edits.
+      {$tr('Loaded from an unsaved circuit. Export evidence captures the loaded wiring, not later edits.')}
     </div>
   {/if}
   {#if snapshot?.wiring_pending}
     <div class="bench-notice" data-testid="wiring-pending">
-      Saved wiring is pending. Live readings still use the previous wiring. Apply &amp; reload starts over.
+      {$tr('Saved wiring is pending. Live readings still use the previous wiring. Apply & reload starts over.')}
     </div>
   {/if}
   {#if snapshot?.fault_count && active}
     <div class="bench-notice" role="status" data-testid="fault-alert">
-      Cortex-M fault recorded ×{snapshot.fault_count} · CPU state: {snapshot.state}
+      {$tr('Cortex-M fault recorded ×')}{snapshot.fault_count} {$tr('· CPU state:')} {$tr(snapshot.state)}
       {#if dockTabs.includes('Diagnostics')}<button onclick={() => (tab = 'Diagnostics')}>
-          View faults
+          {$tr('View faults')}
         </button>{/if}
     </div>
   {/if}
@@ -725,52 +728,52 @@
       {snapshot.stop_evidence.summary}{#if dockTabs.includes('Diagnostics')}<button
           onclick={() => (tab = 'Diagnostics')}
         >
-          View evidence
+          {$tr('View evidence')}
         </button>{/if}
     </div>
   {/if}
   {#if guided}
-    <section class="first-lab" aria-label="Button lab">
+    <section class="first-lab" aria-label="{$tr('Button lab')}">
       <div>
-        <strong>{sample === 'f429-noop' ? 'Control · No GPIO writes' : 'First lab · Button to LED'}</strong>
+        <strong>{sample === 'f429-noop' ? $tr('Control · No GPIO writes') : $tr('First lab · Button to LED')}</strong>
         <span>
-          Hold B1{#if canvas?.buttonKey('b1')}
-            or press <kbd>{canvas.buttonKey('b1')}</kbd>{/if} while running, then release.
+          {$tr('Hold B1')} {#if canvas?.buttonKey('b1')}
+            {$tr('or press')} <kbd>{canvas.buttonKey('b1')}</kbd>{/if} {$tr('while running, then release.')}
         </span>
       </div>
       <div class="lab-path">
-        <b>PC13 · Input</b>
-        {sample === 'f429-noop' ? '· No write ·' : '→ Firmware →'} <b>PB0 · Output</b>
+        <b>{$tr('PC13 · Input')}</b>
+        {sample === 'f429-noop' ? $tr('· No write ·') : $tr('→ Firmware →')} <b>{$tr('PB0 · Output')}</b>
       </div>
       <span class="grow"></span>
       {#if !dock?.hasCommand('logic.capture')}
-        <small>Enable Logic Analyzer in Plugins for capture.</small>
+        <small>{$tr('Enable Logic Analyzer in Plugins for capture.')}</small>
       {:else if !running && snapshot?.position === 0}
         <button class="primary" disabled={blocked || snapshot.wiring_pending} onclick={() => guarded(runLab)}>
-          Run + capture
+          {$tr('Run + capture')}
         </button>
       {:else}
-        <span>{sample === 'f429-noop' ? 'Does LD1 stay off?' : 'Watch LD1 and both traces.'}</span>
+        <span>{sample === 'f429-noop' ? $tr('Does LD1 stay off?') : $tr('Watch LD1 and both traces.')}</span>
       {/if}
       <a
         href={'?demo=' + (sample === 'f429-noop' ? 'f429-button-led-uart' : 'f429-noop')}
         target="_blank"
         rel="noopener"
       >
-        {sample === 'f429-noop' ? 'Try LED' : 'Try no-op'} ↗
+        {sample === 'f429-noop' ? $tr('Try LED') : $tr('Try no-op')} ↗
       </a>
     </section>
   {:else if activeSample}
     <p class="demo-hint">
-      {activeSample.hint}
+      {$tr(activeSample.hint)}
     </p>
   {/if}
   {#if error}<div class="alert" role="alert">
-      {error}<button aria-label="Dismiss error" onclick={() => (error = '')}>×</button>
+      {$tr(error)}<button aria-label="{$tr('Dismiss error')}" onclick={() => (error = '')}>×</button>
     </div>{/if}
   {#if meta && desc}{#key target + ':' + version}<CircuitCanvas
         bind:this={canvas}
-        fitOnResize={guided}
+        fitOnResize={true}
         shortcuts={visible && !blocked && running && !!active}
         {pinActions}
         {meta}
@@ -790,13 +793,13 @@
         onerror={fail}
       />{/key}
     <div class="project-actions">
-      <span class="eyebrow">Project</span><button
+      <span class="eyebrow">{$tr('Project')}</span><button
         onclick={() => canvas && download('boardecho.circuit.json', canvas.draftDocument())}
       >
-        Export circuit
+        {$tr('Export circuit')}
       </button>
       <label class="file-btn">
-        Import circuit<input
+        {$tr('Import circuit')}<input
           type="file"
           accept=".json,.toml"
           onchange={(e) => {
@@ -831,9 +834,9 @@
       </label>{#if dockTabs.includes(isS3 ? 'Diagnostics' : 'Replay')}<button
           onclick={() => (tab = isS3 ? 'Diagnostics' : 'Replay')}
         >
-          {isS3 ? 'Run evidence' : 'Record / Replay'}
+          {isS3 ? $tr('Run evidence') : $tr('Record / Replay')}
         </button>{/if}{#if caps?.customBuild && onOpenBuildConfig}<button onclick={onOpenBuildConfig}>
-          Build settings
+          {$tr('Build settings')}
         </button>{/if}
     </div>
     {#key host}<Dock
@@ -853,5 +856,5 @@
         onerror={fail}
         onreplay={replayed}
         bind:tab
-      />{/key}{:else}<p class="loading">Opening the hardware workbench…</p>{/if}
+      />{/key}{:else}<p class="loading">{$tr('Opening the hardware workbench…')}</p>{/if}
 </div>

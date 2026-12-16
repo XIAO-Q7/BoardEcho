@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { Params } from './part-config';
   let { params, rgb, compact = false }: { params: Params; rgb?: string; compact?: boolean } = $props();
   // Only allocate the visible corner, even while a number field contains invalid input.
@@ -31,7 +32,7 @@
           class:active
           class:sample={!compact && active}
           style:--pixel={colors?.[i] ? '#' + colors[i] : '#19282b'}
-          title={offset ? 'Alignment offset' : active ? 'LED ' + i : 'Unused'}
+          title={offset ? $tr('Alignment offset') : active ? 'LED ' + i : $tr('Unused')}
           data-index={active ? i : undefined}
         >
           {!compact && active ? i : ''}
@@ -41,13 +42,13 @@
   {/each}
 </div>
 {#if !compact}
-  <div class="legend"><i></i> LED index <i class="dashed"></i> Offset</div>
+  <div class="legend"><i></i> {$tr('LED index')} <i class="dashed"></i> {$tr('Offset')}</div>
   <small>
     {cols} × {rows}
     {params.cols
-      ? 'matrix'
-      : 'strip'}{#if visibleCols < cols || visibleRows < rows || dx !== Number(params.col_offset) || dy !== Number(params.row_offset)}
-      · cropped preview{/if}
+      ? $tr('matrix')
+      : $tr('strip')}{#if visibleCols < cols || visibleRows < rows || dx !== Number(params.col_offset) || dy !== Number(params.row_offset)}
+      {$tr('· cropped preview')}{/if}
   </small>
 {/if}
 

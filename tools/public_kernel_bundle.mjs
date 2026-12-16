@@ -79,6 +79,7 @@ if (existsSync('.git') && !execFileSync('git', ['status', '--porcelain', '--untr
 }
 const date = new Date(process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now()).toISOString();
 const manifest = {
+  product_version: JSON.parse(readFileSync('package.json', 'utf8')).version,
   protocol_version: 1,
   commit,
   build_date: date,

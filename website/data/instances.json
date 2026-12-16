@@ -1,0 +1,360 @@
+{
+  "stm32f429zi": {
+    "tim": [
+      "tim2",
+      "tim3",
+      "tim4",
+      "tim5",
+      "tim6",
+      "tim7",
+      "tim12",
+      "tim13",
+      "tim14",
+      "tim1",
+      "tim8",
+      "tim9",
+      "tim10",
+      "tim11"
+    ],
+    "gpio": [
+      "gpioa",
+      "gpiob",
+      "gpioc",
+      "gpiod",
+      "gpioe",
+      "gpiof",
+      "gpiog",
+      "gpioh",
+      "gpioi",
+      "gpioj",
+      "gpiok"
+    ],
+    "rcc": [
+      "rcc"
+    ],
+    "pwr": [
+      "pwr"
+    ],
+    "iwdg": [
+      "iwdg"
+    ],
+    "rtc": [
+      "rtc"
+    ],
+    "spi": [
+      "spi2",
+      "spi3",
+      "spi1",
+      "spi4",
+      "spi5",
+      "spi6"
+    ],
+    "usart": [
+      "usart2",
+      "usart3",
+      "uart4",
+      "uart5",
+      "uart7",
+      "uart8",
+      "usart1",
+      "usart6"
+    ],
+    "i2c": [
+      "i2c1",
+      "i2c2",
+      "i2c3"
+    ],
+    "dma": [
+      "dma1",
+      "dma2"
+    ],
+    "registers": [
+      "i2s2ext",
+      "i2s3ext",
+      "sdio",
+      "sai",
+      "ltdc",
+      "otg_hs_global",
+      "otg_hs_host",
+      "otg_hs_device",
+      "otg_hs_pwrclk",
+      "dcmi",
+      "cryp",
+      "hash"
+    ],
+    "dac": [
+      "dac"
+    ],
+    "adc": [
+      "adc1",
+      "adc2",
+      "adc3"
+    ],
+    "adc_common": [
+      "c_adc"
+    ],
+    "dma2d": [
+      "dma2d"
+    ],
+    "can": [
+      "can1",
+      "can2"
+    ],
+    "crc": [
+      "crc"
+    ],
+    "wwdg": [
+      "wwdg"
+    ],
+    "rng": [
+      "rng"
+    ],
+    "syscfg": [
+      "syscfg"
+    ],
+    "exti": [
+      "exti"
+    ],
+    "flash": [
+      "flash"
+    ],
+    "otg_fs": [
+      "otg_fs"
+    ],
+    "eth": [
+      "eth"
+    ],
+    "dbgmcu": [
+      "dbgmcu"
+    ]
+  },
+  "stm32u585ci": {
+    "tim": [
+      "tim2",
+      "tim3",
+      "tim6",
+      "tim7",
+      "tim1",
+      "tim15",
+      "tim4",
+      "tim5",
+      "tim8",
+      "tim16",
+      "tim17"
+    ],
+    "gpio": [
+      "gpioa",
+      "gpiob",
+      "gpioc",
+      "gpioh"
+    ],
+    "adc": [
+      "adc1"
+    ],
+    "dma": [
+      "gpdma1"
+    ],
+    "rcc": [
+      "rcc"
+    ],
+    "pwr": [
+      "pwr"
+    ],
+    "dac": [
+      "dac1"
+    ],
+    "iwdg": [
+      "iwdg"
+    ],
+    "wwdg": [
+      "wwdg"
+    ],
+    "lpuart": [
+      "lpuart1"
+    ],
+    "usart": [
+      "usart1",
+      "usart2",
+      "usart3",
+      "uart4",
+      "uart5"
+    ],
+    "spi": [
+      "spi2",
+      "spi1",
+      "spi3"
+    ],
+    "i2c": [
+      "i2c2",
+      "i2c1",
+      "i2c3",
+      "i2c4"
+    ],
+    "aes": [
+      "aes"
+    ],
+    "hash": [
+      "hash"
+    ],
+    "otg_fs": [
+      "otg_fs"
+    ],
+    "flash": [
+      "flash"
+    ],
+    "rtc": [
+      "rtc"
+    ],
+    "tamp": [
+      "tamp"
+    ],
+    "lptim": [
+      "lptim1",
+      "lptim2",
+      "lptim3",
+      "lptim4"
+    ],
+    "can": [
+      "fdcan1"
+    ],
+    "exti": [
+      "exti"
+    ],
+    "icache": [
+      "icache"
+    ],
+    "dcache": [
+      "dcache1"
+    ],
+    "syscfg": [
+      "syscfg"
+    ],
+    "ramcfg": [
+      "ramcfg"
+    ],
+    "vrefbuf": [
+      "vrefbuf"
+    ],
+    "crc": [
+      "crc"
+    ],
+    "rng": [
+      "rng"
+    ],
+    "dbgmcu": [
+      "dbgmcu"
+    ],
+    "registers": []
+  },
+  "stm32f407vg": {
+    "tim": [
+      "tim2",
+      "tim3",
+      "tim4",
+      "tim5",
+      "tim6",
+      "tim7",
+      "tim12",
+      "tim13",
+      "tim14",
+      "tim1",
+      "tim8",
+      "tim9",
+      "tim10",
+      "tim11"
+    ],
+    "gpio": [
+      "gpioa",
+      "gpiob",
+      "gpioc",
+      "gpiod",
+      "gpioe"
+    ],
+    "rcc": [
+      "rcc"
+    ],
+    "pwr": [
+      "pwr"
+    ],
+    "iwdg": [
+      "iwdg"
+    ],
+    "rtc": [
+      "rtc"
+    ],
+    "spi": [
+      "spi2",
+      "spi3",
+      "spi1"
+    ],
+    "usart": [
+      "usart2",
+      "usart3",
+      "uart4",
+      "uart5",
+      "usart1",
+      "usart6"
+    ],
+    "i2c": [
+      "i2c1",
+      "i2c2",
+      "i2c3"
+    ],
+    "dma": [
+      "dma1",
+      "dma2"
+    ],
+    "registers": [
+      "i2s2ext",
+      "i2s3ext",
+      "sdio",
+      "otg_hs_global",
+      "otg_hs_host",
+      "otg_hs_device",
+      "otg_hs_pwrclk",
+      "dcmi"
+    ],
+    "dac": [
+      "dac"
+    ],
+    "adc": [
+      "adc1",
+      "adc2",
+      "adc3"
+    ],
+    "adc_common": [
+      "c_adc"
+    ],
+    "can": [
+      "can1",
+      "can2"
+    ],
+    "crc": [
+      "crc"
+    ],
+    "wwdg": [
+      "wwdg"
+    ],
+    "rng": [
+      "rng"
+    ],
+    "syscfg": [
+      "syscfg"
+    ],
+    "exti": [
+      "exti"
+    ],
+    "flash": [
+      "flash"
+    ],
+    "otg_fs": [
+      "otg_fs"
+    ],
+    "eth": [
+      "eth"
+    ],
+    "dbgmcu": [
+      "dbgmcu"
+    ]
+  }
+}

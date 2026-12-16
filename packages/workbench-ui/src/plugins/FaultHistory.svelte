@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import type { FaultHistory } from '@boardecho/protocol';
   import { address, faultReason, faultTitle } from './monitor';
   let { history }: { history: FaultHistory } = $props();
@@ -7,14 +8,14 @@
 </script>
 
 {#if f}
-  <section class="fault" data-testid="fault-history" aria-label="Cortex-M fault history">
+  <section class="fault" data-testid="fault-history" aria-label="{$tr('Cortex-M fault history')}">
     <header>
       <b>{faultTitle(f)}</b>
       <strong>{f.symbol}</strong>
-      {#if f.source}<code>{f.source.file}:{f.source.line}</code>{:else}<small>No line info</small>{/if}
-      <small>{(f.seconds * 1000).toFixed(4)} ms · position {f.position}</small>
+      {#if f.source}<code>{f.source.file}:{f.source.line}</code>{:else}<small>{$tr('No line info')}</small>{/if}
+      <small>{(f.seconds * 1000).toFixed(4)} {$tr('ms · position')} {f.position}</small>
       <select
-        aria-label="Fault history"
+        aria-label="{$tr('Fault history')}"
         value={f.sequence}
         onchange={(e) => (selected = Number(e.currentTarget.value))}
       >
@@ -26,7 +27,7 @@
       </select>
     </header>
     {#if history.dropped}<p>
-        First and latest records retained · {history.dropped} omitted. {history.total} total.
+        {$tr('First and latest records retained ·')} {history.dropped} {$tr('omitted.')} {history.total} {$tr('total.')}
       </p>{/if}
     <p>{faultReason(f)}</p>
     <div class="values">
@@ -39,10 +40,10 @@
       <span>HFSR <code>{address(f.hfsr)}</code></span>
     </div>
     {#if f.mpu_interval}<small>
-        MPU interval {address(f.mpu_interval[0])}–{address(f.mpu_interval[1] - 1)} · includes fault address
+        {$tr('MPU interval')} {address(f.mpu_interval[0])}–{address(f.mpu_interval[1] - 1)} {$tr('· includes fault address')}
       </small>{/if}
     <details>
-      <summary>Registers before handler entry</summary>
+      <summary>{$tr('Registers before handler entry')}</summary>
       <div class="values">
         {#each Object.entries(f.registers) as [key, value]}<span>
             {key.toUpperCase()} <code>{address(value)}</code>

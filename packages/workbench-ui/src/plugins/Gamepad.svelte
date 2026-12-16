@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { onMount, tick } from 'svelte';
   import type { Frame, PluginContext } from '@boardecho/protocol';
   import DisplayCanvas from '../DisplayCanvas.svelte';
@@ -89,14 +90,14 @@
 </script>
 
 <svelte:window onkeydown={key} />
-<section class="gamepad" aria-label="Gamepad controls" tabindex="-1" bind:this={pad}>
+<section class="gamepad" aria-label="{$tr('Gamepad controls')}" tabindex="-1" bind:this={pad}>
   <div class="screen">
     {#if frame && frame.generation === view.snapshot?.generation}
       <DisplayCanvas {frame} />
-    {:else}<span>ST7789 · waiting for firmware</span>{/if}
+    {:else}<span>{$tr('ST7789 · waiting for firmware')}</span>{/if}
   </div>
   <div class="controls">
-    <div class="label">USART1 · GAMEPAD</div>
+    <div class="label">{$tr('USART1 · GAMEPAD')}</div>
     <div class="keys">
       {#each directions as [name, arrow, letter]}
         <button aria-label={'Steer ' + name.toLowerCase()} disabled={!enabled} onclick={() => send(letter)}>
@@ -105,8 +106,8 @@
       {/each}
     </div>
     {#if running}
-      <button class="primary" disabled={!enabled} onclick={() => send('p')}>Play / Pause</button>
-      {#if view.snapshot?.target_speed === 'max'}<small>Play switches Max to 1×.</small>{/if}
+      <button class="primary" disabled={!enabled} onclick={() => send('p')}>{$tr('Play / Pause')}</button>
+      {#if view.snapshot?.target_speed === 'max'}<small>{$tr('Play switches Max to 1×.')}</small>{/if}
     {:else}
       <button
         class="primary"
@@ -116,10 +117,10 @@
           !!view.snapshot?.stop_evidence}
         onclick={run}
       >
-        {view.snapshot?.state === 'Paused' ? 'Continue' : 'Run'} at 1×
+        {view.snapshot?.state === 'Paused' ? $tr('Continue') : $tr('Run')} {$tr('at 1×')}
       </button>
     {/if}
-    <small>Arrows or WASD · steer<br />Space · play, pause, retry</small>
+    <small>{$tr('Arrows or WASD · steer')}<br />{$tr('Space · play, pause, retry')}</small>
   </div>
 </section>
 

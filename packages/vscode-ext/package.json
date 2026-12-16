@@ -2,7 +2,7 @@
   "name": "boardecho-workbench",
   "displayName": "BoardEcho Circuit Workbench",
   "description": "Wire and debug STM32 firmware in a simulated circuit inside VS Code.",
-  "version": "0.2.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "publisher": "boardecho",
   "engines": {

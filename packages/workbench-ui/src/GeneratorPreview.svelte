@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import type { Params } from './part-config';
   let { params }: { params: Params } = $props();
   const wave = $derived(String(params.wave ?? 'sine'));
@@ -31,8 +32,8 @@
 </script>
 
 <div class="generator" data-wave={wave}>
-  <div><strong>{wave.toUpperCase()}</strong><span>{wave === 'dc' ? 'DC' : `${hz} Hz · ${phase}°`}</span></div>
-  <svg viewBox="0 0 256 68" role="img" aria-label="Output preview, two periods">
+  <div><strong>{wave.toUpperCase()}</strong><span>{wave === 'dc' ? $tr('DC') : `${hz} Hz · ${phase}°`}</span></div>
+  <svg viewBox="0 0 256 68" role="img" aria-label="{$tr('Output preview, two periods')}">
     <path d="M0 4H256M0 34H256M0 64H256M64 0V68M128 0V68M192 0V68" stroke="#22434b" fill="none" />
     <polyline points={path} stroke="#76efd2" stroke-width="2.4" fill="none" />
   </svg>

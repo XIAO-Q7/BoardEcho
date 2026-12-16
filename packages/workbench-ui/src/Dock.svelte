@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onDestroy, untrack } from 'svelte';
   import { PluginRegistry, type ToolView, type ToolPanel, type WorkbenchHost } from '@boardecho/protocol';
   import PluginManager from './plugins/PluginManager.svelte';
@@ -130,17 +131,17 @@
     {#each tabs as t (t.id)}
       {@const badge = t.badge?.(view())}
       <button
-        aria-label={t.title}
+        aria-label={$tr(t.title)}
         class:active={tab === t.id}
         onclick={() => (tab = tab === t.id ? '' : t.id)}
       >
-        {t.title}{#if badge}<small>{badge}</small>{/if}
+        {$tr(t.title)}{#if badge}<small>{badge}</small>{/if}
       </button>
     {/each}
     <span class="grow"></span>
     <PluginManager {registry} {plugins} web={mode === 'web'} {save} />
     <button
-      aria-label="Collapse observation dock"
+      aria-label="{$tr('Collapse observation dock')}"
       disabled={!tabs.length}
       onclick={() => (tab = tab ? '' : tabs[0].id)}
     >
@@ -161,7 +162,7 @@
           {#key snapshot.generation}
             {#each inspectors as p (p)}<div data-panel={p.id} use:render={p}></div>{/each}
           {/key}
-        {:else}<p class="readout">Load firmware to inspect this board.</p>{/if}
+        {:else}<p class="readout">{$tr('Load firmware to inspect this board.')}</p>{/if}
       {/if}
     {/key}
   </div>

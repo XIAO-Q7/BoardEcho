@@ -68,6 +68,37 @@ const analyzer = {
       order: 35,
       keepAlive: true,
       mount(root, ctx) {
+        // This panel can stay mounted while recording. Relabel controls in place.
+        const chinese = () => document.documentElement.lang.startsWith('zh');
+        /** @type {Record<string,string>} */
+        const labels = {
+          'Add pin': '添加引脚',
+          'Start capture': '开始采集',
+          'Stop capture': '停止采集',
+          'Clear capture': '清空采集',
+          'Export CSV': '导出 CSV',
+          'Export VCD': '导出 VCD',
+          'Fit capture': '完整波形',
+          'Zoom in': '放大',
+          'Zoom out': '缩小',
+          Ready: '就绪',
+          Capturing: '采集中',
+          'Arming…': '准备中…',
+          Digital: '数字信号',
+          stopped: '已停止',
+          'Select a pin or UART': '请先选择引脚或串口',
+          'Add CLK, DATA and CS in order': '依次添加 CLK、DATA、CS',
+          'Add SCL and SDA in order': '依次添加 SCL、SDA',
+          'Load firmware and release debugger control first': '请先加载固件并断开调试器',
+          'Analyzer pin': '分析仪引脚',
+          'Logic decoder': '解码方式',
+          'SPI mode': 'SPI 模式',
+          'Pan waveform': '平移波形',
+          'Digital signals in virtual time': '仿真时间内的数字信号',
+        };
+        /** @param {string} text */
+        const tr = (text) => (chinese() && Object.hasOwn(labels, text) ? labels[text] : text);
+        let phase = 'Ready';
         const meta = ctx.view().meta;
         /** @type {Pin[]} */ const pins = [];
         /** @type {Sample[]} */ const data = [];
@@ -116,7 +147,8 @@ const analyzer = {
         /** @param {string} title @param {()=>void} run */
         function button(title, run) {
           const b = document.createElement('button');
-          b.textContent = title;
+          b.textContent = tr(title);
+          if (Object.hasOwn(labels, title)) b.dataset.caption = title;
           b.type = 'button';
           b.onclick = run;
           return b;
@@ -183,7 +215,9 @@ const analyzer = {
         /** @param {Pin} pin */
         function addPin(pin) {
           if (active || data.length) {
-            detail.textContent = 'Stop and clear this capture before changing pins.';
+            detail.textContent = chinese()
+              ? '先停止并清空采集，再换引脚。'
+              : 'Stop and clear this capture before changing pins.';
             return;
           }
           if (pins.length >= 16 || pins.some((p) => p.id === pin.id)) return;
@@ -220,7 +254,8 @@ const analyzer = {
           mode.hidden = protocol.value !== 'spi';
           csv.disabled = active || !data.length;
           dump.disabled = csv.disabled || !pins.length;
-          status.textContent = state;
+          phase = state;
+          status.textContent = tr(state);
           status.style.color = truncated ? '#ffad86' : '#bcf69e';
           channels.replaceChildren(status, readout);
           for (const [i, p] of pins.entries()) {
@@ -228,7 +263,7 @@ const analyzer = {
               pins.splice(i, 1);
               update('Ready');
             });
-            tag.title = 'Remove ' + p.label;
+            tag.title = (chinese() ? '移除 ' : 'Remove ') + p.label;
             tag.style.color = colors[i % colors.length];
             tag.disabled = locked;
             channels.append(tag);
@@ -432,13 +467,17 @@ const analyzer = {
             g.fillRect(x, 20, 1, h - 20);
             g.fillText(i ? 'B' : 'A', x - 8, 30);
           }
-          readout.textContent = `${Math.max(0, transitions - pins.length)} edges · ${duration(end - origin)}${data.length ? ` · gen ${generation}` : ''}`;
+          readout.textContent = `${Math.max(0, transitions - pins.length)} ${chinese() ? '个边沿' : 'edges'} · ${duration(end - origin)}${data.length ? ` · ${chinese() ? '代次' : 'gen'} ${generation}` : ''}`;
           detail.textContent = cursors.length
             ? `A ${duration(Math.max(0, cursors[0] - origin))}` +
               (cursors.length > 1
                 ? ` · B ${duration(Math.max(0, cursors[1] - origin))} · Δ ${duration(Math.abs(cursors[1] - cursors[0]))}`
-                : ' · click for B')
-            : 'Click to measure A → B · dotted = Z / X';
+                : chinese()
+                  ? ' · 点击设置 B'
+                  : ' · click for B')
+            : chinese()
+              ? '点击测量 A → B · 虚线表示 Z / X'
+              : 'Click to measure A → B · dotted = Z / X';
           const bus = data.filter((e) => e.kind !== 'pin');
           log.textContent =
             bus
@@ -452,8 +491,33 @@ const analyzer = {
         }
         const resize = new ResizeObserver(schedule);
         resize.observe(root);
-        update('Ready');
+        const named = [picker, protocol, mode, pan, waveform].map((el) => ({
+          el,
+          label: el.getAttribute('aria-label') || '',
+        }));
+        function relabel() {
+          for (const { el, label } of named) el.setAttribute('aria-label', tr(label));
+          root.querySelectorAll('button[data-caption]').forEach((b) => {
+            b.textContent = tr(b.getAttribute('data-caption') || '');
+          });
+          protocol.options[0].text = tr('Digital');
+          for (let i = 0; i < 4; i++) mode.options[i].text = (chinese() ? '模式 ' : 'Mode ') + i;
+          if (uartLabel.lastChild)
+            uartLabel.lastChild.textContent =
+              meta.family === 'esp32s3'
+                ? chinese()
+                  ? ' UART 发送边沿'
+                  : ' UART TX edges'
+                : chinese()
+                  ? ' UART 字节'
+                  : ' UART bytes';
+          update(phase);
+        }
+        const language = new MutationObserver(relabel);
+        language.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+        relabel();
         return () => {
+          language.disconnect();
           resize.disconnect();
           cancelAnimationFrame(frame);
         };

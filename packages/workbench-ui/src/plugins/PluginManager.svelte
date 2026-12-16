@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../locale';
   import { TOOL_SDK, type PluginRegistry } from '@boardecho/protocol';
   import { builtins } from './builtins';
   let {
@@ -43,51 +44,50 @@
     dialog.showModal();
   }}
 >
-  Plugins
+  {$tr('Plugins')}
 </button>
 <dialog bind:this={dialog} aria-labelledby="plugins-title" class="tools">
   <header>
     <div>
-      <small>WORKBENCH · SDK {TOOL_SDK}</small>
-      <h2 id="plugins-title">Plugins</h2>
+      <small>{$tr('WORKBENCH · SDK')} {TOOL_SDK}</small>
+      <h2 id="plugins-title">{$tr('Plugins')}</h2>
     </div>
-    <button aria-label="Close plugins" onclick={() => dialog.close()}>Close</button>
+    <button aria-label="{$tr('Close plugins')}" onclick={() => dialog.close()}>{$tr('Close')}</button>
   </header>
   <div class="list">
     {#each plugins as plugin (plugin.id)}
       <div class="plugin" data-plugin={plugin.id}>
         <div class="identity">
-          <strong>{plugin.title}</strong> <small>v{plugin.version}</small><br /><small>
-            {bundled(plugin.id) ? 'Built-in' : 'Local'} · {plugin.id}
+          <strong>{bundled(plugin.id) ? $tr(plugin.title) : plugin.title}</strong> <small>v{plugin.version}</small><br /><small>
+            {bundled(plugin.id) ? $tr('Built-in') : $tr('Local')} · {plugin.id}
           </small>
         </div>
         <button
           class:enabled={plugin.enabled}
-          aria-label={(plugin.enabled ? 'Disable ' : 'Enable ') + plugin.title}
+          aria-label={$tr(plugin.enabled ? 'Disable' : 'Enable') + ' ' + (bundled(plugin.id) ? $tr(plugin.title) : plugin.title)}
           onclick={() =>
             change(() => (plugin.enabled ? registry.disable(plugin.id) : registry.enable(plugin.id)))}
         >
-          {plugin.enabled ? 'Disable' : 'Enable'}
+          {plugin.enabled ? $tr('Disable') : $tr('Enable')}
         </button>
         {#if !bundled(plugin.id)}<button
-            aria-label={'Uninstall ' + plugin.title}
+            aria-label={$tr('Uninstall') + ' ' + plugin.title}
             onclick={() => change(() => registry.remove(plugin.id))}
           >
-            Uninstall
+            {$tr('Uninstall')}
           </button>{/if}
       </div>
     {/each}
   </div>
   {#if web}
     <p>
-      Load only code you trust. Local plugins run without a sandbox and can access workbench data and
-      controls. Reloading the page removes local modules.
+      {$tr('Load only code you trust. Local plugins run without a sandbox and can access workbench data and controls. Reloading the page removes local modules.')}
     </p>
     <label class="file-btn">
-      {loading ? 'Loading…' : '+ Load local plugin'}<input
+      {loading ? $tr('Loading…') : $tr('+ Load local plugin')}<input
         type="file"
         accept=".mjs,.js"
-        aria-label="Load local plugin"
+        aria-label="{$tr('Load local plugin')}"
         disabled={loading}
         onchange={(e) => {
           const file = e.currentTarget.files?.[0];
@@ -96,8 +96,8 @@
         }}
       />
     </label>
-    <small>Single ES module · .mjs / .js</small>
-  {:else}<p>Local module loading is available in the browser workbench.</p>{/if}
+    <small>{$tr('Single ES module · .mjs / .js')}</small>
+  {:else}<p>{$tr('Local module loading is available in the browser workbench.')}</p>{/if}
   {#if message}<p role="alert">{message}</p>{/if}
 </dialog>
 

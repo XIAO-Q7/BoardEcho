@@ -32,7 +32,7 @@ jobs:
           node tools/version/propose.mjs --write
           if ! git diff --quiet -- version.txt CHANGELOG.md; then
             mkdir proposal
-            git diff -- version.txt CHANGELOG.md > proposal/version.patch
+            git diff -- version.txt CHANGELOG.md Cargo.lock crates/{boardecho-runtime,sim-probe}/Cargo.toml package{,-lock}.json packages/{local-bridge,protocol,vscode-ext,web-app,workbench-ui}/package.json > proposal/version.patch
             cp version.txt CHANGELOG.md proposal/
             printf 'next=%s\n' "$(<version.txt)" >> "$GITHUB_OUTPUT"
           fi
@@ -59,7 +59,8 @@ jobs:
         with:
           name: version-proposal
           path: ${{ runner.temp }}/proposal
-      - run: git apply --include=version.txt --include=CHANGELOG.md "$RUNNER_TEMP/proposal/version.patch"
+      - run: |
+          git apply --include=version.txt --include=CHANGELOG.md --include=Cargo.lock --include=crates/{boardecho-runtime,sim-probe}/Cargo.toml --include=package{,-lock}.json --include=packages/{local-bridge,protocol,vscode-ext,web-app,workbench-ui}/package.json "$RUNNER_TEMP/proposal/version.patch"
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: automation/boardecho-version
@@ -67,6 +68,16 @@ jobs:
           add-paths: |
             version.txt
             CHANGELOG.md
+            Cargo.lock
+            crates/boardecho-runtime/Cargo.toml
+            crates/sim-probe/Cargo.toml
+            package.json
+            package-lock.json
+            packages/local-bridge/package.json
+            packages/protocol/package.json
+            packages/vscode-ext/package.json
+            packages/web-app/package.json
+            packages/workbench-ui/package.json
           commit-message: 'chore: prepare BoardEcho ${{ needs.propose.outputs.next }}'
           title: 'chore: prepare BoardEcho ${{ needs.propose.outputs.next }}'
           body: 'Review the changelog and version. Merging does not create a tag or publish a release.'

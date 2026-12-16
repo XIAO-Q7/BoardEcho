@@ -1,0 +1,43 @@
+# workspace 工程目录与 VS Code || Projects and VS Code
+网页版适合拿一份现成固件做实验。每天都在同一个工程里改代码，可以让工作台从固定位置读编译结果。 || The web build works well with a single image. For everyday development, point the workbench at the output of your own build.
+## project 工程配置 || Project settings
+把 `boardecho.json` 放在工程根目录。下面的例子假设已有 Makefile 负责生成 `build/app.elf`。根据你的工具链和实际输出目录修改路径。 || Put `boardecho.json` in your project root. This example assumes an existing Makefile that builds `build/app.elf`. Adjust the paths and toolchain to your project.
+```boardecho.json
+{
+  "board": "stm32f429zi",
+  "toolchain": "arm-none-eabi-gcc",
+  "cwd": ".",
+  "buildCommand": "make",
+  "firmwarePath": "build/app.elf",
+  "circuitPath": "boardecho.circuit.json",
+  "autoReload": false
+}
+```
+接线用 `boardecho.circuit.json`，布局用 `.boardecho/layout.json`。已有旧工程不用改文件名。两份工程配置同时存在时，优先读 `boardecho.json`。 || Use `boardecho.circuit.json` for wiring and `.boardecho/layout.json` for layout. Older projects can keep their filenames. If both manifests exist, `boardecho.json` takes precedence.
+`buildCommand` 运行本地命令，只打开受信任的目录。便携版自带运行环境，不含所有固件编译器。先在工程目录单独确认构建成功，再让工作台读取文件。开启 `autoReload` 前保存需要保留的现场。 || `buildCommand` runs a local command, so only open trusted folders. Portable builds include the runtime, not your firmware toolchain. Check that the project builds independently before loading its output. Save the current experiment before enabling `autoReload`.
+## vscode 安装扩展 || Install the extension
+从 VS Code 命令面板执行 **Extensions: Install from VSIX…**，选择 `VSCode.vsix` 包。打开可信工程目录，运行 **BoardEcho: Open Circuit Workbench**。用 **Load firmware** 手动选择文件，或按上面的配置指定路径。 || Run **Extensions: Install from VSIX…** in the Command Palette and select the `VSCode.vsix` package. Open a trusted project, then run **BoardEcho: Open Circuit Workbench**. Use **Load firmware** or set the path in the manifest above.
+扩展使用 WASM。ARM 源码调试需 Cortex-Debug；ESP32-S3 需 C/C++ 扩展和 `xtensa-esp32s3-elf-gdb`。使用带调试信息的同一份 ELF。调试器控制会话时，先在调试器里操作或断开连接。 || The extension uses WASM. For ARM source debugging install Cortex-Debug. For ESP32-S3 use the C/C++ extension and `xtensa-esp32s3-elf-gdb`. Use the matching ELF with debug information. While a debugger owns the session, operate it there or disconnect first.
+
+# support 支持范围与常见问题 || Compatibility and FAQ
+当前工作台一次运行一块板。先在下面找最接近你项目的示例，看看它实际用到了哪些接口。两个项目用了同一颗芯片，启动方式和用到的外设仍可能相差很大。 || The workbench runs one board at a time. Look for a sample that uses the interfaces you need. Even on the same chip, two applications may boot differently and depend on entirely different peripherals.
+## targets 先对照板型 || Match the board
+- **STM32F429ZI**：从按键、USART1、SPI 屏幕、点阵、姿态仪和 FreeRTOS 示例开始。 || **STM32F429ZI**: try GPIO, USART1, an SPI display, a pixel matrix, an IMU or the FreeRTOS example.
+- **STM32U585CI**：先看按键和串口，或用 SPI1、GPDMA1 驱动 ST7789。 || **STM32U585CI**: start with a button and UART, or drive an ST7789 with SPI1 and GPDMA1.
+- **ESP32-S3**：自带示例从 RAM 启动，覆盖 GPIO、USB 串行控制台和 SPI2 屏幕。它们不能证明完整 ROM 启动链或无线协议栈可用。 || **ESP32-S3**: RAM examples exercise GPIO, the USB serial console and an SPI2 display. They don't establish support for an entire ROM boot sequence or wireless stack.
+[全部示例](samples.html)列出每个实验的操作。[器件说明](devices.html)列出部分外接型号的限制。模型适合查程序和接线，不能代替实板做电气、功耗或精确时序验收。 || See [all examples](samples.html) for the controls and [device notes](devices.html) for model restrictions. Check electrical behaviour, power and exact timing on physical hardware.
+## packs 芯片包和板卡包 || Chip and board packs
+芯片包定义芯片参数，板卡包描述板上的器件和接线。例如，先从示例目录用 **+ .chip.toml** 加载 `examples/chips/esp32s3-wroom-n16r8.chip.toml`，再用 **Import circuit** 导入 `examples/boards/esp32s3-devkitc1-n16r8.board.toml`。检查板型、接线，保存后再选适合这块板的固件。 || A chip pack sets device parameters. A board pack connects parts to that chip. For example, use **+ .chip.toml** with `examples/chips/esp32s3-wroom-n16r8.chip.toml`, then use **Import circuit** with `examples/boards/esp32s3-devkitc1-n16r8.board.toml`. Check the target and wiring, save, then load an image built for that board.
+保留 `.board.toml` 后缀。两种文件各自不能超过 256 KiB。`extends` 复用现有模型，换芯片参数不会自动增加新的外设实现。切换前，先保存或撤销当前草稿。 || Keep the `.board.toml` suffix. Each file is limited to 256 KiB. A chip that uses `extends` reuses existing models; changing its parameters doesn't implement new peripherals. Save or revert any pending edits before switching.
+## startup 页面打不开或一直在加载 || The page won't start
+确认使用近期浏览器，并通过 HTTPS 或 localhost 访问。自行部署时，检查 `.wasm`、处理器 JSON、Worker 和示例 ELF 请求。即使状态码是 200，也要确认拿到的是文件本身，而非站点的 HTML 回退页。 || Use a recent browser over HTTPS or localhost. If self-hosting, inspect requests for the WASM engine, processor JSON files, worker and sample ELF. Even a 200 response can be the site's HTML fallback instead of the requested asset.
+## lights 按键动了，灯没亮 || The button moves but the LED stays off
+先确认程序在运行。看输入脚是否变化，再查输出脚，最后核对灯的有效电平。输入正常但输出是 Z，先看固件有没有配置 GPIO、是否进入异常。用[空循环做对照](start.html#compare)。 || Check that execution is running. Inspect the input, then the output, then the LED polarity. If the input changes but the output stays at Z, check GPIO initialization and faults. Compare with the [no-op control](start.html#compare).
+## slow 速度达不到 1× || Why is it slower than 1×?
+1× 是目标速度。刷屏、频繁中断、密集波形采集都可能拖慢执行。先关掉不需要的采集再比较。原生包可用 JIT，但冷代码、单步和部分调试路径不会因此变快。判断周期时看仿真时间，不要用手机秒表。 || 1× is a target. Screen updates, interrupts and dense traces can slow execution. Stop unnecessary captures before comparing. Native builds support JIT, but cold code, stepping and some debug paths may not benefit. Measure intervals with simulated time rather than wall time.
+## privacy 哪些数据会离开本机 || What leaves my computer?
+普通网页仿真在本机运行。站点会收到资源请求，但加载本地固件不需要上传它。你另装的 JS 插件、连接的 AI 客户端和主动导出的报告有各自的数据边界。敏感项目建议离线运行，只加载可信插件。 || Browser simulation runs locally. The site receives requests for assets, but opening an image doesn't require uploading it. Third-party JS tools, external AI clients and exported reports can expose data. For sensitive work use a local build and trusted plugins only.
+## help 报告一个可复现的问题 || Report a reproducible issue
+记录版本、板型、启动模式、使用的引擎、最短操作步骤，以及预期和实际结果。尽量用可分享的最小示例替代私有程序。检查日志、路径、内存、固件和 Flash 变化页，再决定附什么。 || Include the build, target, boot mode, engine, shortest steps, expected result and observed result. Prefer a small shareable example over proprietary code. Review logs, paths, memory, images and Flash changes before attaching anything.
+## notices 许可和署名 || Notices
+[引擎许可](../kit/LICENSE.engine)和[来源说明](../kit/NOTICE)随包提供。[SDK 头文件许可](../kit/part-sdk/LICENSE.headers)仅适用于相应头文件。组件许可不代表对整套软件或第三方固件的再分发授权。 || See the [engine licence](../kit/LICENSE.engine) and [notices](../kit/NOTICE). The [header licence](../kit/part-sdk/LICENSE.headers) applies to those SDK headers. Component licences do not grant blanket redistribution rights for the product or third-party firmware.

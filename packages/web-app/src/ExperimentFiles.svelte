@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../../workbench-ui/src/locale';
   import { onDestroy } from 'svelte';
   import ReviewCase from './ReviewCase.svelte';
   import { download } from '@boardecho/workbench-ui';
@@ -98,14 +99,14 @@
   }
 </script>
 
-<button onclick={() => show()}>Save experiment</button>
-<button onclick={() => picker.click()}>Open experiment</button>
+<button onclick={() => show()}>{$tr('Save experiment')}</button>
+<button onclick={() => picker.click()}>{$tr('Open experiment')}</button>
 <ReviewCase {host} {read} />
 <input
   type="file"
   hidden
   accept=".json"
-  aria-label="Experiment file"
+  aria-label="{$tr('Experiment file')}"
   bind:this={picker}
   onchange={(e) => {
     const file = e.currentTarget.files?.[0];
@@ -120,52 +121,50 @@
     if (busy) e.preventDefault();
   }}
 >
-  <div class="eyebrow">BoardEcho / Local file</div>
-  <h2 id="experiment-title">{opening ? 'Open experiment' : 'Save experiment'}</h2>
+  <div class="eyebrow">{$tr('BoardEcho / Local file')}</div>
+  <h2 id="experiment-title">{opening ? $tr('Open experiment') : $tr('Save experiment')}</h2>
   {#if draft?.source}
     <p>
-      Save the canvas draft, layout and keys with the loaded image identity. Starts from reset, not a memory
-      snapshot.
+      {$tr('Save the canvas draft, layout and keys with the loaded image identity. Starts from reset, not a memory snapshot.')}
     </p>
     <strong>{draft.circuit.target} · {draft.source.name}</strong>
     <code>SHA-256 · {draft.source.sha256.slice(0, 16)}…</code>
-    <label><input disabled={busy} type="checkbox" bind:checked={embed} /> Include firmware bytes</label>
+    <label><input disabled={busy} type="checkbox" bind:checked={embed} /> {$tr('Include firmware bytes')}</label>
     <small>
       {embed
-        ? 'The file will contain your binary. Only share firmware you may distribute.'
+        ? $tr('The file will contain your binary. Only share firmware you may distribute.')
         : draft.source.sample
-          ? 'Uses the bundled example on this build.'
-          : 'Keep your original image. You will need it to reopen the file.'}
+          ? $tr('Uses the bundled example on this build.')
+          : $tr('Keep your original image. You will need it to reopen the file.')}
     </small>
     {#if draft.circuit.target !== 'esp32s3'}
       <label>
-        <input disabled={busy || recording} type="checkbox" bind:checked={flash} /> Include Flash changes
+        <input disabled={busy || recording} type="checkbox" bind:checked={flash} /> {$tr('Include Flash changes')}
       </label>
-      <small>Changed pages may contain private files and code. Opens at reset, not at the saved PC.</small>
+      <small>{$tr('Changed pages may contain private files and code. Opens at reset, not at the saved PC.')}</small>
       <label>
-        <input disabled={busy || flash} type="checkbox" bind:checked={recording} /> Include input recording
+        <input disabled={busy || flash} type="checkbox" bind:checked={recording} /> {$tr('Include input recording')}
       </label>
-      <small>May contain private serial data. Requires matching active wiring.</small>
+      <small>{$tr('May contain private serial data. Requires matching active wiring.')}</small>
     {/if}
   {:else if incoming}
     <p>
-      Replace this browser session and its temporary tools. The board will not run until you press Run.
-      Existing browser saves are not overwritten.
+      {$tr('Replace this browser session and its temporary tools. The board will not run until you press Run. Existing browser saves are not overwritten.')}
     </p>
     <strong>{incoming.target} · {incoming.firmware.name}</strong>
     {#if incoming.flash}<small>
-        Includes Flash changes. Restored pages may contain executable code.
+        {$tr('Includes Flash changes. Restored pages may contain executable code.')}
       </small>{/if}
     <code>SHA-256 · {incoming.firmware.sha256.slice(0, 16)}…</code>
     <p>
-      {incoming.transcript?.inputs.length ?? 0} recorded inputs · {incoming.firmware.base64 !== undefined
-        ? 'Embedded binary'
+      {incoming.transcript?.inputs.length ?? 0} {$tr('recorded inputs ·')} {incoming.firmware.base64 !== undefined
+        ? $tr('Embedded binary')
         : incoming.firmware.sample
-          ? 'Bundled example'
-          : 'Separate firmware'}
+          ? $tr('Bundled example')
+          : $tr('Separate firmware')}
     </p>
     {#if needsFile}<label>
-        Matching firmware<input
+        {$tr('Matching firmware')}<input
           type="file"
           disabled={busy}
           onchange={(e) => {
@@ -174,17 +173,17 @@
           }}
         />
       </label>{/if}
-    <small>Only restore experiments you trust. Checksums verify identity, not authorship.</small>
+    <small>{$tr('Only restore experiments you trust. Checksums verify identity, not authorship.')}</small>
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   <footer>
-    <button disabled={busy} onclick={() => dialog.close()}>Cancel</button>
+    <button disabled={busy} onclick={() => dialog.close()}>{$tr('Cancel')}</button>
     {#if draft || incoming}<button
         class="primary"
         disabled={busy || (!!needsFile && !local)}
         onclick={confirm}
       >
-        {busy ? 'Checking…' : opening ? 'Restore experiment' : 'Download experiment'}
+        {busy ? $tr('Checking…') : opening ? $tr('Restore experiment') : $tr('Download experiment')}
       </button>{/if}
   </footer>
 </dialog>

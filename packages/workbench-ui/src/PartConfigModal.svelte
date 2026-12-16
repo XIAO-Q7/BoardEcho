@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from './locale';
   import { onMount, untrack } from 'svelte';
   import type { BoardPart, PartSchema, Scalar } from '@boardecho/protocol';
   import Telemetry from './Telemetry.svelte';
@@ -103,27 +104,27 @@
 >
   <header>
     <div>
-      <div class="kicker">Circuit editor / Parameters</div>
+      <div class="kicker">{$tr('Circuit editor / Parameters')}</div>
       <h2 id="config-title">
-        {schema.display_name ?? names[kind] ?? kind} configuration <span class="badge">{kind}</span>
+        {$tr(schema.display_name ?? names[kind] ?? kind)} {$tr('configuration')} <span class="badge">{kind}</span>
       </h2>
     </div>
-    <button class="dismiss" aria-label="Close configuration" disabled={busy} onclick={close}>×</button>
+    <button class="dismiss" aria-label="{$tr('Close configuration')}" disabled={busy} onclick={close}>×</button>
   </header>
   <div class="body">
     <fieldset disabled={busy} class="identity">
-      <label for="config-id">Part ID {part.locked ? '· 🔒 Locked' : ''}</label>
+      <label for="config-id">{$tr('Part ID')} {part.locked ? $tr('· 🔒 Locked') : ''}</label>
       <input id="config-id" bind:value={id} disabled={part.locked} spellcheck="false" />
     </fieldset>
     {#if schema.presets?.length}
       <fieldset disabled={busy} class="preset-bar">
-        <legend>Hardware presets</legend>
+        <legend>{$tr('Hardware presets')}</legend>
         {#each schema.presets as preset}
           <button
             class:chosen={Object.entries(preset.params).every(([k, v]) => p[k] === v)}
             onclick={() => (p = { ...p, ...preset.params })}
           >
-            {preset.name}
+            {$tr(preset.name)}
           </button>
         {/each}
       </fieldset>
@@ -132,12 +133,12 @@
       <fieldset disabled={busy} class="fields">
         {#each groups as [group, fields]}
           <section>
-            <h3>{group}</h3>
+            <h3>{$tr(group)}</h3>
             {#each fields as [key, field]}
               <div class="field-row">
                 <div>
-                  <label for={'cfg-' + key}>{field.label ?? key}</label>
-                  {#if field.description}<small id={'hint-' + key}>{field.description}</small>{/if}
+                  <label for={'cfg-' + key}>{$tr(field.label ?? key)}</label>
+                  {#if field.description}<small id={'hint-' + key}>{$tr(field.description)}</small>{/if}
                 </div>
                 <div class="control">
                   {#if field.options}
@@ -148,7 +149,7 @@
                       value={p[key]}
                       onchange={(e) => update(key, e.currentTarget.value)}
                     >
-                      {#each field.options as option}<option value={option}>{option}</option>{/each}
+                      {#each field.options as option}<option value={option}>{$tr(option)}</option>{/each}
                     </select>
                   {:else if field.type === 'boolean'}
                     <input
@@ -185,19 +186,19 @@
       </fieldset>
       <aside class="preview">
         <div class="preview-head">
-          <span class="kicker">Hardware preview</span><span class="live">● Live</span>
+          <span class="kicker">{$tr('Hardware preview')}</span><span class="live">{$tr('● Live')}</span>
         </div>
         {#if kind === 'signal_generator'}
-          <h3>Output · two periods</h3>
+          <h3>{$tr('Output · two periods')}</h3>
           <GeneratorPreview params={p} />
           <p>
-            Connect OUT to an ADC pin. Set DC voltage with the offset. Save, then restart the board to apply.
+            {$tr('Connect OUT to an ADC pin. Set DC voltage with the offset. Save, then restart the board to apply.')}
           </p>
         {:else if schema.widget === 'telemetry'}
-          <h3>{schema.display_name ?? kind}</h3>
+          <h3>{$tr(schema.display_name ?? kind)}</h3>
           <p>
             {schema.presets?.find((x) => Object.entries(x.params).every(([k, v]) => p[k] === v))?.name ??
-              'Custom configuration'}
+              $tr('Custom configuration')}
           </p>
           <Telemetry
             values={{ ...p, ...previewControls }}
@@ -205,18 +206,18 @@
             send={(key, value) => (previewControls = { ...previewControls, [key]: value })}
           />
         {:else if kind === 'ws2812'}
-          <h3>{p.cols ? 'Matrix wiring' : 'Strip wiring'}</h3>
+          <h3>{p.cols ? $tr('Matrix wiring') : $tr('Strip wiring')}</h3>
           <span class="badge">{String(p.color_order).toUpperCase()}</span>
           <div class="diagram"><PixelLayout params={p} /></div>
           <p>{partSummary(kind, p)}</p>
         {:else if kind === 'st7789'}
-          <h3>Display window</h3>
+          <h3>{$tr('Display window')}</h3>
           <span class="badge">GRAM · {geometry.cols} × {geometry.rows}</span>
           <div class="diagram">
             <svg
               viewBox={'-8 -8 ' + (geometry.cols + 16) + ' ' + (geometry.rows + 16)}
               role="img"
-              aria-label="Controller GRAM with active viewport"
+              aria-label="{$tr('Controller GRAM with active viewport')}"
             >
               <defs>
                 <pattern id="gram-grid" width="16" height="16" patternUnits="userSpaceOnUse">
@@ -236,7 +237,7 @@
               />
             </svg>
           </div>
-          <p>{geometry.width} × {geometry.height} · origin ({geometry.x}, {geometry.y})</p>
+          <p>{geometry.width} × {geometry.height} {$tr('· origin (')}{geometry.x}, {geometry.y})</p>
           <div class="chips">
             {#each [['mirror_x', 'MIRROR X'], ['mirror_y', 'MIRROR Y'], ['bgr_panel', 'BGR'], ['ips', 'IPS']] as [key, label]}<span
                 class:enabled={!!p[key]}
@@ -245,7 +246,7 @@
               </span>{/each}
           </div>
         {:else if ['button', 'switch', 'led'].includes(kind)}
-          <h3>Electrical response</h3>
+          <h3>{$tr('Electrical response')}</h3>
           <div class="physical-preview">
             {#if kind === 'led'}<wokwi-led color={String(p.color)} value={signalHigh !== !!p.active_low}
               ></wokwi-led>
@@ -253,35 +254,35 @@
             {:else}<button
                 onclick={() => (pressed = !pressed)}
                 aria-pressed={pressed}
-                aria-label="Preview button press"
+                aria-label="{$tr('Preview button press')}"
               >
                 <wokwi-pushbutton color="blue" {pressed}></wokwi-pushbutton>
               </button>{/if}
           </div>
           {#if kind === 'led'}
             <button aria-pressed={signalHigh} onclick={() => (signalHigh = !signalHigh)}>
-              Test input: {signalHigh ? 'HIGH' : 'LOW'}
+              {$tr('Test input:')} {signalHigh ? $tr('HIGH') : $tr('LOW')}
             </button>
           {:else}
             <span class="badge">
               OUT · {(kind === 'button' ? pressed : p.initial)
                 ? p.active_low
-                  ? 'LOW'
-                  : 'HIGH'
-                : 'High impedance'}
+                  ? $tr('LOW')
+                  : $tr('HIGH')
+                : $tr('High impedance')}
             </span>
           {/if}
           <p>
-            Active {p.active_low ? 'LOW' : 'HIGH'} · {kind === 'led'
+            {$tr('Active')} {p.active_low ? $tr('LOW') : $tr('HIGH')} · {kind === 'led'
               ? p.color
               : kind === 'switch'
                 ? p.initial
-                  ? 'initially ON'
-                  : 'initially OFF'
+                  ? $tr('initially ON')
+                  : $tr('initially OFF')
                 : p.bounce_ns + ' ns bounce'}
           </p>
         {:else}
-          <h3>{schema.display_name ?? names[kind] ?? kind}</h3>
+          <h3>{$tr(schema.display_name ?? names[kind] ?? kind)}</h3>
           <p>{schema.pins.map((pin) => pin.name).join(' · ')}</p>
         {/if}
       </aside>
@@ -289,20 +290,20 @@
   </div>
   {#if banner}<div class="error-banner" role="alert">{banner}</div>{/if}
   <footer>
-    <button disabled={busy} onclick={() => (p = defaults(schema))}>Reset defaults</button>
+    <button disabled={busy} onclick={() => (p = defaults(schema))}>{$tr('Reset defaults')}</button>
     <span class="validation" aria-live="polite">
-      {busy ? 'Applying…' : pending ? 'Validating…' : banner ? '' : '✓ Valid configuration'}
+      {busy ? $tr('Applying…') : pending ? $tr('Validating…') : banner ? '' : $tr('✓ Valid configuration')}
     </span>
-    <button disabled={busy} onclick={close}>Cancel</button>
+    <button disabled={busy} onclick={close}>{$tr('Cancel')}</button>
     <button disabled={!!clientError || !!kernelError || busy || pending} onclick={() => submit(false)}>
-      Apply
+      {$tr('Apply')}
     </button>
     <button
       class="primary"
       disabled={!!clientError || !!kernelError || busy || pending}
       onclick={() => submit(true)}
     >
-      Apply &amp; Save
+      {$tr('Apply & Save')}
     </button>
   </footer>
 </dialog>

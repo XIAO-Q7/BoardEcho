@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate as tr } from '../../workbench-ui/src/locale';
   import { onDestroy } from 'svelte';
   import { download } from '@boardecho/workbench-ui';
   import type { Run } from './review.worker';
@@ -144,9 +145,9 @@
   }
 </script>
 
-<button onclick={() => dialog.showModal()}>Review case</button>
+<button onclick={() => dialog.showModal()}>{$tr('Review case')}</button>
 <dialog
-  aria-label="Review case"
+  aria-label="{$tr('Review case')}"
   bind:this={dialog}
   oncancel={(e) => {
     if (busy) e.preventDefault();
@@ -158,8 +159,8 @@
     dialog?.querySelector('form')?.reset();
   }}
 >
-  <header><b>Review case</b><button disabled={busy} onclick={() => dialog.close()}>Close</button></header>
-  <p>Automation v1 · Re-run from reset in a separate WASM instance.</p>
+  <header><b>{$tr('Review case')}</b><button disabled={busy} onclick={() => dialog.close()}>{$tr('Close')}</button></header>
+  <p>{$tr('Automation v1 · Re-run from reset in a separate WASM instance.')}</p>
   <form
     onsubmit={(e) => {
       e.preventDefault();
@@ -167,7 +168,7 @@
     }}
   >
     <label>
-      Case or report<input
+      {$tr('Case or report')}<input
         type="file"
         accept=".json"
         disabled={busy}
@@ -178,7 +179,7 @@
       />
     </label>
     <label>
-      Case firmware<input
+      {$tr('Case firmware')}<input
         type="file"
         disabled={busy}
         onchange={(e) => {
@@ -188,7 +189,7 @@
       />
     </label>
     <label>
-      External parts (optional)<input
+      {$tr('External parts (optional)')}<input
         type="file"
         multiple
         accept=".wasm"
@@ -200,24 +201,23 @@
       />
     </label>
     {#if busy}<button type="button" disabled={!worker} onclick={() => stop('Cancelled. No result recorded.')}>
-        Cancel run
+        {$tr('Cancel run')}
       </button>
-    {:else}<button class="primary" disabled={!file || !image}>Run case</button>{/if}
+    {:else}<button class="primary" disabled={!file || !image}>{$tr('Run case')}</button>{/if}
   </form>
   <details>
-    <summary>Use this board’s recorded buttons or switches</summary>
+    <summary>{$tr('Use this board’s recorded buttons or switches')}</summary>
     <p>
-      STM32 ELF / HEX · pause after the last input. Check transitions since the first input. Leave levels
-      blank for no transitions. Re-runs from the original image.
+      {$tr('STM32 ELF / HEX · pause after the last input. Check transitions since the first input. Leave levels blank for no transitions. Re-runs from the original image.')}
     </p>
     <footer>
       <label>
-        Output pin<input bind:value={pin} disabled={busy} oninput={discard} placeholder="gpiob.0" />
+        {$tr('Output pin')}<input bind:value={pin} disabled={busy} oninput={discard} placeholder="gpiob.0" />
       </label>
       <label>
-        Expected levels<input bind:value={edges} disabled={busy} oninput={discard} placeholder="high,low" />
+        {$tr('Expected levels')}<input bind:value={edges} disabled={busy} oninput={discard} placeholder="high,low" />
       </label>
-      <button disabled={busy || !pin.trim()} onclick={capture}>From paused board</button>
+      <button disabled={busy || !pin.trim()} onclick={capture}>{$tr('From paused board')}</button>
     </footer>
   </details>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -225,8 +225,8 @@
     <section>
       <header>
         <strong class:bad={!!result.failure}>
-          {result.failure ? `Failed · step ${result.failure.step}` : 'Passed'}
-        </strong><span>{run.plan.target} · {result.events.length} events</span>
+          {result.failure ? `Failed · step ${result.failure.step}` : $tr('Passed')}
+        </strong><span>{run.plan.target} · {result.events.length} {$tr('events')}</span>
       </header>
       {#if result.failure}<p>@ {result.failure.position} · {result.failure.message}</p>{/if}
       {#if result.fault}<p>
@@ -235,16 +235,16 @@
         </p>{/if}
       {#if response?.previous}<p class:bad={response.previous !== run.digest}>
           {response.backend} → wasm · {response.previous === run.digest
-            ? 'Evidence matches'
-            : 'Evidence differs'}
-        </p>{:else}<p>New baseline · no prior report</p>{/if}
-      <code>Evidence SHA-256 · {run.digest}</code>
+            ? $tr('Evidence matches')
+            : $tr('Evidence differs')}
+        </p>{:else}<p>{$tr('New baseline · no prior report')}</p>{/if}
+      <code>{$tr('Evidence SHA-256 ·')} {run.digest}</code>
       {#each result.initial.filter((e) => e.kind === 'pin') as pinState}
         {@const events = result.events.filter((e) => e.kind === 'pin' && e.channel === pinState.channel)}
         {@const end = result.failure?.position ?? result.steps.at(-1)?.position ?? 0}
         <div>
           <code>
-            {pinState.channel} · {pinState.value} → {events.at(-1)?.value ?? pinState.value} · {events.length} changes
+            {pinState.channel} · {pinState.value} → {events.at(-1)?.value ?? pinState.value} · {events.length} {$tr('changes')}
           </code>
           {#if events.length <= 1024 && end > 0}
             <svg
@@ -272,19 +272,19 @@
       {/each}
     </section>
     <details open>
-      <summary>Checks & inputs</summary>
+      <summary>{$tr('Checks & inputs')}</summary>
       <div class="scroll">
         {#each run.plan.steps as step, i}<div class:bad={i + 1 === result.failure?.step}>
             <b>{i + 1}. {step.op}</b> <code>{JSON.stringify(step)}</code> → {result.steps[i]
               ? JSON.stringify(result.steps[i].actual)
               : i + 1 === result.failure?.step
-                ? 'stopped'
-                : 'not run'}
+                ? $tr('stopped')
+                : $tr('not run')}
           </div>{/each}
       </div>
     </details>
     <details>
-      <summary>GPIO & UART · first 200 events</summary>
+      <summary>{$tr('GPIO & UART · first 200 events')}</summary>
       <div class="scroll">
         {#each result.events.slice(0, 200) as e}<code>
             @{e.position} · {e.channel} · {e.kind} → {e.value}
@@ -292,11 +292,11 @@
       </div>
     </details>
     {#if result.fault}<details>
-        <summary>First fault</summary>
+        <summary>{$tr('First fault')}</summary>
         <pre>{JSON.stringify(result.fault, null, 2)}</pre>
       </details>{/if}
     <details>
-      <summary>Wiring & identity</summary>
+      <summary>{$tr('Wiring & identity')}</summary>
       <pre>{JSON.stringify(
           {
             firmware: run.plan.firmwareSha256,
@@ -308,17 +308,16 @@
         )}</pre>
     </details>
     <p>
-      Check inputs and assertions before sharing. Reports can also expose serial data, memory and register
-      values.
+      {$tr('Check inputs and assertions before sharing. Reports can also expose serial data, memory and register values.')}
     </p>
     <footer>
-      <button onclick={() => download('case.json', run.plan)}>Save case</button><button
+      <button onclick={() => download('case.json', run.plan)}>{$tr('Save case')}</button><button
         onclick={() => download('report.json', run)}
       >
-        Save report
+        {$tr('Save report')}
       </button>
       {#if result.transcript}<button onclick={() => download('transcript.json', result.transcript)}>
-          Save input replay
+          {$tr('Save input replay')}
         </button>{/if}
     </footer>
   {/if}

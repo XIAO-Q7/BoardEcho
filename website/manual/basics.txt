@@ -1,0 +1,66 @@
+# start 按键和灯之间 || From button to LED
+在[首页](./)按住 B1，旁边的绿灯就亮了。松开，灯灭。要是把程序换掉，接线不动，还会这样吗？ || Hold B1 on the [home page](./) and the green LED comes on. Release it and the LED goes dark. What happens if you change the code but leave the wiring alone?
+## compare 换一份固件 || Swap the firmware
+1. 选 **按键点灯**。橙色按钮接在 PC13，绿灯 LD1 接在 PB0。按住 B1 或键盘上的 B，两个引脚都显示 `1`；松开都回到 `0`。 || Select **Button & LED**. The orange switch connects to PC13 and the green LED, LD1, to PB0. Hold B1 or the B key. Both readings go to `1`, then back to `0` on release.
+2. 切到 **空循环**，再按一次。PC13 仍然变成 `1`，PB0 却一直是 `Z`。这份程序只执行空指令，没人驱动 PB0。悬空和输出低电平都能让灯灭，原因却不一样。 || Switch to **No-op** and press again. PC13 still goes high, but PB0 stays at `Z`. The CPU is executing NOPs. Nothing drives PB0. A floating pin and a pin driven low can look identical if you only watch the LED.
+3. 切回点灯程序，留意 USART1。字母 `F` 在启动时就发出来了。多按几次也只有一个 `F`，因为程序没有在按键处理里发送串口消息。 || Switch back and check USART1. The `F` is already there before you touch the switch. It's a boot marker. Pressing B1 won't send another one.
+首页用同一套 WebAssembly 内核运行两份 ELF。加载时和每次改变按键状态后各跑一小段，随后等你操作。要测脉宽或连续运行，请用工作台。 || Both images run on the workbench’s WebAssembly engine. The home page advances a short interval on boot and on each input change, then waits. Use the workbench for continuous execution or pulse measurements.
+## lab 看两条波形 || See the two signals
+1. [打开点灯实验](../lab/?demo=f429-button-led-uart)。看到 **就绪（Ready）** 后点击 **运行并采集（Run + capture）**，按住 B 再松开，然后点 **暂停（Pause）**。输入焦点不要留在文本框里。 || [Open the button lab](../lab/?demo=f429-button-led-uart). At **Ready**, choose **Run + capture**. Hold B, release it, then choose **Pause**. Click outside any text field before using the shortcut.
+2. 找到 PC13 和 PB0。放大第一次上升沿。PC13 先变，固件读到输入才写 PB0。换用 [No-op](../lab/?demo=f429-noop)，同样操作只会看到输入变化。 || Locate PC13 and PB0. Zoom in on the first rising edge. PC13 changes first; the firmware has to read it before writing PB0. Repeat with [No-op](../lab/?demo=f429-noop) and only the input changes.
+工作台右上角可以切换语言。手册保留部分英文控件名以便对照。点 **全部控件（All controls）** 展开工具。想继续动手，可以[给电路再接一盏灯](wiring.html)或[换自己的固件](firmware.html)。 || Look under **All controls** for the rest of the tools. Next, [wire up a second LED](wiring.html) or [load your own build](firmware.html).
+
+# install 安装与自行部署 || Install or host BoardEcho
+只想试一试，直接打开[网页版工作台](../lab/)。已有编译好的固件就能开始。需要脚本、原生引擎或本地工程目录时，再用便携包。 || [Open the workbench](../lab/) to run a compiled image without installing anything. Use a portable build for scripts, the native engine or a local project folder.
+## portable 便携版怎么启动 || Start the portable build
+按电脑选包，文件名中间还会带版本号。核对同一批文件的 `SHA256SUMS`，解压到可写目录，保留子目录结构。包里已有 Node.js、网页、原生引擎和 WASM，无需再解压 Web 包。 || Match the filename suffix to your computer. Verify the archive against the accompanying `SHA256SUMS`, then extract it to a writable folder. Keep the directory structure. Node.js, the web UI and both engines are included; you don't need Web.zip as well.
+- Windows x64：解压 `Windows-x64.zip`，运行 `BoardEcho.cmd`。 || Windows x64: extract `Windows-x64.zip` and run `BoardEcho.cmd`.
+- Linux：选 `Linux-x64.tar.gz` 或 `Linux-arm64.tar.gz`。Apple 芯片的 Mac 选 `macOS-arm64.tar.gz`。在解压目录执行 `./BoardEcho`。 || On Linux choose `Linux-x64.tar.gz` or `Linux-arm64.tar.gz`. On Apple silicon choose `macOS-arm64.tar.gz`. Run `./BoardEcho` from the extracted directory.
+把终端显示的本机地址粘贴到浏览器，终端不要关。默认打开 `workspace/`，也可以给启动命令加 `--workspace` 和工程目录的绝对路径。用完按 Ctrl+C。 || Open the local address printed in the terminal and leave the terminal running. The default folder is `workspace/`. To pick another, append `--workspace` and the absolute path to a trusted project. Stop with Ctrl+C.
+! 这个地址含访问参数，别贴到聊天或问题报告里。本地服务只供本机使用。预览包未签名或公证，请遵守系统的安全提示。 || The local URL contains an access token. Keep it out of screenshots and bug reports. The bridge only accepts local connections. Preview builds are unsigned and not notarized; follow your OS security policy.
+## static 把网页放到自己的服务器 || Serve the web build
+把 `Web.zip` 解压到独立目录。只在本机试用的话，在有 `index.html` 的目录执行以下命令，然后访问 `http://127.0.0.1:8080/`。直接双击 HTML 无法可靠加载 Worker 和内核。 || Extract `Web.zip` into its own folder. For a local test, run this beside `index.html` and visit `http://127.0.0.1:8080/`. Opening the file directly can prevent the worker from loading.
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+部署到静态站点时，把解压后所有文件一起放上去，保留相对路径和许可文件。使用 HTTPS，为 `.wasm` 提供 `application/wasm`。换版本时一起更新内核、处理器描述和脚本；不要把无版本号的文件永久缓存。 || For a shared site, serve the full directory over HTTPS, including the notices. Keep the relative paths and serve `.wasm` as `application/wasm`. Update the engine, processor files and scripts together. Avoid immutable caching for unversioned filenames.
+## build 从源码运行 || Build from source
+在 Linux 上准备 Git、Node.js 24、Python 3.11+、Rust stable、make、C/C++ 工具链、Clang、llvm-ar、WASI 头文件和 wasm-ld。示例还用到 `arm-none-eabi-gcc`、`arm-none-eabi-objcopy` 和 `xtensa-esp32s3-elf-gcc`。在产品仓根目录执行： || On Linux install Git, Node.js 24, Python 3.11+, stable Rust, make, C/C++ tools, Clang, llvm-ar, WASI headers and wasm-ld. The samples also need `arm-none-eabi-gcc`, `arm-none-eabi-objcopy` and `xtensa-esp32s3-elf-gcc`. From the product repository run:
+```sh
+rustup target add wasm32-wasip1
+npm ci --include=dev
+npm run bootstrap
+npm run dev
+```
+首次准备需要联网。按照终端地址打开。只改了示例或器件时用 `npm run assets`，内核改动用 `npm run kernel`，然后 `npm run build`。要连同本站和手册一起生成，执行 `npm run build:site`，静态目录是 `dist/site/`。 || The first build needs network access. Open the URL printed by the dev server. Regenerate examples and parts with `npm run assets` or the engine with `npm run kernel`, then run `npm run build`. To include this site and the manual, run `npm run build:site` and serve `dist/site/`.
+
+# firmware 加载自己的固件 || Load your firmware
+最好先找一份在手边那块板子上跑过的 ELF，挑一个容易认的现象，例如开机时打印一行版本号。先查这一行，别一开始就把整块板的外设全接上。 || Start with an ELF you've run on a board. Pick something easy to recognize, like a version string at boot. Look for that string before wiring up every peripheral.
+## load 选板和镜像 || Pick a target and image
+1. 进[工作台](../lab/)，暂停当前程序。用 **Target board** 选择对应型号。先跑一次同型号的[内置示例](samples.html)，确认浏览器和工作台正常。 || Open the [workbench](../lab/), pause execution and select **Target board**. Run a [built-in example](samples.html) for that target to check the setup.
+2. 核对接线。示例板上的 LD1 不一定接在你程序使用的脚上。按原理图[调整电路](wiring.html)并保存。 || Check the circuit. The pin your application drives may not be connected to LD1 on the reference board. [Adjust the wiring](wiring.html) to match your schematic and save it.
+3. 选 **Load firmware**，确认界面显示的是刚选的文件，再点 **Run**。如果加载报错，先核对文件名和目标，别把上一次的读数当成新结果。 || Choose **Load firmware**. Check the loaded filename, then click **Run**. If loading fails, verify the target and filename before interpreting anything still on screen.
+## stm STM32 镜像格式 || STM32 images
+- **ELF** 带加载段和地址。保留调试信息，查异常时有机会直接定位到源文件和行号。可以先下载[点灯 ELF](../lab/samples/f429-button-led-uart.elf)练习。 || **ELF** includes load segments and addresses. Keep debug info if you want file and line references in fault reports. Try the [button ELF](../lab/samples/f429-button-led-uart.elf) first.
+- **Intel HEX** 自带地址。**BIN** 只有字节，加载前展开 **BIN address**，填它在目标板上的实际起始地址。带引导程序的应用可能不从 Flash 起点开始；单改加载地址补不上缺失的引导程序。 || **Intel HEX** records contain addresses. A **BIN** does not. Set **BIN address** to the intended base before loading. An application at an offset may rely on a bootloader. Moving the bytes doesn't replace that bootloader.
+## esp ESP32-S3 的启动方式 || ESP32-S3 boot modes
+示例采用 **RAM download · 40 MHz**。**Direct RAM · 160 MHz** 对应另一种起始状态。同一个计数循环在这两种模式下耗时不同。RAM 示例要求程序能从内存直接执行，不依赖缺失的 ROM 服务。 || The examples use **RAM download · 40 MHz**. **Direct RAM · 160 MHz** starts in a different state. The same loop takes different amounts of simulated time. A RAM ELF must run from memory without relying on missing ROM services.
+**Flash boot** 要用匹配的 ROM、NOR 镜像、Flash 和 PSRAM 配置。ROM 不随包提供。单个应用分区的 BIN 通常不能代替整片镜像。切换启动参数后重新加载，再看结果。 || **Flash boot** needs a matching ROM, NOR image and Flash/PSRAM configuration. ROMs aren't included. An application partition alone generally won't replace a full image. Reload after changing boot options.
+
+# samples 示例索引 || Example catalogue
+下列链接会打开配好板型的工作台。点击 Run 开始。第一次用建议从按键入手；想看更长的信号序列，可以试试刷屏。 || Each link opens a configured workbench. Click Run to start. Begin with a switch for an isolated edge, or drive a display to see a longer trace.
+## f429 STM32F429ZI || STM32F429ZI
+- [按键点灯](../lab/?demo=f429-button-led-uart) 与 [空循环](../lab/?demo=f429-noop)：同一根输入线，两种输出结果。 || [Button & LED](../lab/?demo=f429-button-led-uart) and [No-op](../lab/?demo=f429-noop): compare the same input with two different programs.
+- [ST7789 仪表盘](../lab/?demo=f429-st7789-dashboard)：切换 SW1 换色，按住 B1 看告警。 || [ST7789 dashboard](../lab/?demo=f429-st7789-dashboard): flip SW1 to change the palette and hold B1 for an alert.
+- [贪吃蛇](../lab/?demo=f429-snake)：选 1×，打开 Gamepad，空格开始或暂停。方向键、WASD 走串口，画布上的实体按键走 GPIO。 || [Orchard Run](../lab/?demo=f429-snake): at 1×, open Gamepad and press Space to start or pause. Arrows and WASD use the serial port; buttons on the canvas use GPIO.
+- [WS2812B 点阵](../lab/?demo=f429-ws2812-matrix)：拨动 SW1 换图案，按 B1 看波纹。 || [WS2812B matrix](../lab/?demo=f429-ws2812-matrix): flip SW1 to change the pattern and press B1 for ripples.
+- [姿态仪](../lab/?demo=f429-imu-tilt-display)：拖动 MPU-9250 卡片，看地平线的倾角。 || [Artificial horizon](../lab/?demo=f429-imu-tilt-display): drag the MPU-9250 card and watch the horizon tilt.
+- [FreeRTOS 三任务](../lab/?demo=f429-freertos-multitask)：观察灯、屏幕和串口，给 USART1 发 `b` 切换 LD2。 || [Three FreeRTOS tasks](../lab/?demo=f429-freertos-multitask): watch the LED, display and console. Send `b` to USART1 to toggle LD2.
+- [诊断实验](../lab/?demo=f429-diagnostics-lab)：按住 B1 触发浮点 0/0，查看诊断记录。 || [Diagnostics](../lab/?demo=f429-diagnostics-lab): hold B1 to trigger a floating-point 0/0 and inspect the diagnostic log.
+## u585 STM32U585CI || STM32U585CI
+- [按键和串口](../lab/?demo=u585-button-led-uart)：按住 KEY 点灯，注意输入低电平有效。 || [Button and UART](../lab/?demo=u585-button-led-uart): hold KEY to light the LED. The key is active low.
+- [SPI1 与 GPDMA1](../lab/?demo=u585-st7789-spi-dma)：按住 KEY 切换图案，打开[逻辑分析仪](signals.html)看一行像素怎么传。 || [SPI1 with GPDMA1](../lab/?demo=u585-st7789-spi-dma): hold KEY to change the pattern and [trace a scanline](signals.html).
+## s3 ESP32-S3 || ESP32-S3
+- [GPIO 与控制台](../lab/?demo=esp32s3-ram-gpio-uart)：SW1 控制 LED2，BTN 控制 LED1。 || [GPIO and console](../lab/?demo=esp32s3-ram-gpio-uart): SW1 controls LED2, and BTN controls LED1.
+- [SPI2 彩条](../lab/?demo=esp32s3-ram-st7789-bars)：按住 BTN 切到渐变模式。 || [SPI2 colour bars](../lab/?demo=esp32s3-ram-st7789-bars): hold BTN to switch to a gradient.
+- [心跳日志](../lab/?demo=esp32s3-ram-heartbeat)：固件每计满 1.6 亿周期报一次。在 40 MHz 下，两条日志相隔四秒仿真时间。 || [Heartbeat](../lab/?demo=esp32s3-ram-heartbeat): the firmware counts 160 million cycles per report. At 40 MHz, reports are four simulated seconds apart.
