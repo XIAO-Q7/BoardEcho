@@ -1,0 +1,9 @@
+{
+  "board": "stm32f429zi",
+  "toolchain": "arm-none-eabi-gcc",
+  "cwd": ".",
+  "buildCommand": "make",
+  "firmwarePath": "f429-imu-tilt-display.elf",
+  "circuitPath": "circuit.json",
+  "autoReload": true
+}

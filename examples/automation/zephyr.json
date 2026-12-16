@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    {
+      "op": "waitUart",
+      "port": "usart3",
+      "text": "Hello World! nucleo_f429zi/stm32f429xx",
+      "until": 2000000,
+      "poll": 4096
+    }
+  ]
+}

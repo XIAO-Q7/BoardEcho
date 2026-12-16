@@ -1,0 +1,48 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "use_reference_board": false,
+    "parts": [
+      {
+        "id": "dial",
+        "type": "quadrature"
+      },
+      {
+        "id": "positive",
+        "type": "led",
+        "params": {
+          "color": "green",
+          "active_low": false
+        }
+      },
+      {
+        "id": "negative",
+        "type": "led",
+        "params": {
+          "color": "blue",
+          "active_low": false
+        }
+      }
+    ],
+    "nets": [
+      {
+        "pins": ["dial.A", "gpiod.0"]
+      },
+      {
+        "pins": ["dial.B", "gpiod.1"]
+      },
+      {
+        "pins": ["gpiob.0", "positive.IN"]
+      },
+      {
+        "pins": ["gpiob.7", "negative.IN"]
+      }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "dial": { "x": -340, "y": 24 },
+    "positive": { "x": 385, "y": 0 },
+    "negative": { "x": 385, "y": 164 }
+  }
+}

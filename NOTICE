@@ -1,0 +1,15 @@
+BoardEcho — engine attribution
+
+The timer subset adapts algorithms from TwinBench, by XIAO-Q7,
+revision 090e8f782018ed16aaa5f492f8c9c451e42e0899,
+spike/probe/src/ip/tim.rs. The source package declares Apache-2.0.
+BoardEcho adapts the TwinBench single-board engine and runtime. Upstream
+sources and local modifications are pinned in tools/dependencies.lock.json
+and tools/patches. See LICENSE.engine for the engine license.
+
+ESP32-S3 native interpreter: the optional prepared Ghidra Xtensa language
+files are from revision 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f
+(Apache-2.0; upstream LICENSE, NOTICE and Xtensa/certification.manifest).
+TwinBench modifies xtensaArch.sinc, xtensaMain.sinc and xtensaInstructions.sinc
+for LX7 windows, exceptions, bus guards and floating-point helpers. The exact
+changes are in tools/patches/ghidra-xtensa-lx7.patch.

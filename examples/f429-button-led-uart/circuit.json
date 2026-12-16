@@ -1,0 +1,8 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "parts": [],
+    "nets": []
+  },
+  "layout": {}
+}

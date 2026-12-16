@@ -1,0 +1,36 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "use_reference_board": false,
+    "parts": [
+      {
+        "id": "chip",
+        "type": "w25q128"
+      }
+    ],
+    "nets": [
+      {
+        "pins": ["gpiod.0", "chip.CLK"],
+        "pull": "none"
+      },
+      {
+        "pins": ["gpiod.1", "chip.MOSI"],
+        "pull": "none"
+      },
+      {
+        "pins": ["gpiod.2", "chip.CS"],
+        "pull": "up"
+      }
+    ]
+  },
+  "layout": {
+    "mcu": {
+      "x": 0,
+      "y": 0
+    },
+    "chip": {
+      "x": 410,
+      "y": 10
+    }
+  }
+}

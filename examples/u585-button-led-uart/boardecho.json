@@ -1,0 +1,9 @@
+{
+  "board": "stm32u585ci",
+  "toolchain": "arm-none-eabi-gcc",
+  "cwd": ".",
+  "buildCommand": "make",
+  "firmwarePath": "u585-button-led-uart.elf",
+  "circuitPath": "circuit.json",
+  "autoReload": true
+}

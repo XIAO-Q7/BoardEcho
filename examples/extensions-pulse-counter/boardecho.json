@@ -1,0 +1,11 @@
+{
+  "board": "stm32f407vg",
+  "chipPack": "stm32f407vg.chip.toml",
+  "partPlugin": "pulse_counter.part.wasm",
+  "toolchain": "arm-none-eabi-gcc",
+  "cwd": ".",
+  "buildCommand": "make",
+  "firmwarePath": "extensions-pulse-counter.elf",
+  "circuitPath": "circuit.json",
+  "autoReload": true
+}

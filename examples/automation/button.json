@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    { "op": "waitUart", "port": "usart1", "text": "F", "until": 4096 },
+    { "op": "at", "position": 11980 },
+    { "op": "atUs", "us": 750, "until": 12010 },
+    { "op": "input", "input": { "kind": "press", "part": "b1", "value": true } },
+    { "op": "at", "position": 24000 },
+    { "op": "part", "part": "ld1", "field": "on", "equals": true },
+    { "op": "input", "input": { "kind": "press", "part": "b1", "value": false } },
+    { "op": "at", "position": 36000 },
+    { "op": "part", "part": "ld1", "field": "on", "equals": false },
+    { "op": "pin", "pin": "gpiob.0", "equals": "low" },
+    { "op": "edges", "pin": "gpioc.13", "from": 12000, "equals": ["high", "low"] },
+    { "op": "edges", "pin": "gpiob.0", "from": 12000, "equals": ["high", "low"] },
+    { "op": "register", "name": "primask", "equals": 0 },
+    { "op": "memory", "address": 134217728, "hex": "0000012019000008" }
+  ]
+}

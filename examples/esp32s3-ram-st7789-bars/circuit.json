@@ -1,0 +1,47 @@
+{
+  "target": "esp32s3",
+  "board": {
+    "parts": [
+      {
+        "id": "lcd",
+        "type": "st7789",
+        "params": {
+          "width": 64,
+          "height": 48,
+          "ips": false,
+          "bgr_panel": false
+        }
+      },
+      {
+        "id": "btn",
+        "type": "button",
+        "params": {
+          "active_low": true
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led",
+        "params": {
+          "color": "green"
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpio.10", "lcd.CS"] },
+      { "pins": ["gpio.12", "lcd.SCL"] },
+      { "pins": ["gpio.11", "lcd.SDA"] },
+      { "pins": ["gpio.4", "lcd.DC"] },
+      { "pins": ["gpio.5", "lcd.RES"] },
+      { "pins": ["gpio.6", "lcd.BLK"] },
+      { "pins": ["gpio.0", "btn.OUT"], "pull": "up" },
+      { "pins": ["gpio.2", "led1.IN"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "lcd": { "x": 360, "y": -20 },
+    "led1": { "x": 360, "y": 250 },
+    "btn": { "x": -290, "y": 40 }
+  }
+}

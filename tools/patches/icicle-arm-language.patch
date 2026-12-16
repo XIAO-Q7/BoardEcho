@@ -1,0 +1,63 @@
+--- a/icicle-vm/src/builder.rs
++++ b/icicle-vm/src/builder.rs
+@@ -43,7 +43,19 @@
+ }
+ 
+ pub fn build_with_path(config: &Config, processors: &Path) -> Result<Vm, BuildError> {
+-    let mut lang = sleigh_init_with_path(&config.triple, processors)?;
++    build_with_language(config, processors, None)
++}
++
++/// Build with an explicit SLEIGH language, preserving the upstream VM initialization.
++pub fn build_with_language(
++    config: &Config,
++    processors: &Path,
++    lang_id: Option<&str>,
++) -> Result<Vm, BuildError> {
++    let mut lang = match lang_id {
++        Some(id) => sleigh_init_with_lang_id(&config.triple, processors, id)?,
++        None => sleigh_init_with_path(&config.triple, processors)?,
++    };
+ 
+     let reg_next_pc = lang
+         .sleigh
+@@ -355,6 +367,25 @@
+     builder.build().map_err(|e| BuildError::SpecCompileError(e.to_string()))
+ }
+ 
++/// Compile an explicitly selected ARM language (e.g. `ARM:LE:32:Cortex`).
++/// Other architecture families are outside this adaptation's scope.
++pub fn sleigh_init_with_lang_id(
++    target: &target_lexicon::Triple,
++    processors: &Path,
++    lang_id: &str,
++) -> Result<SleighLanguage, BuildError> {
++    if !matches!(target.architecture, target_lexicon::Architecture::Arm(_)) {
++        return Err(BuildError::UnsupportedArchitecture);
++    }
++    let ldef_path = processors.join("ARM/data/languages/ARM.ldefs");
++    if !ldef_path.exists() {
++        return Err(BuildError::SpecNotFound(ldef_path));
++    }
++    sleigh_compile::SleighLanguageBuilder::new(ldef_path, lang_id)
++        .build()
++        .map_err(|e| BuildError::SpecCompileError(e.to_string()))
++}
++
+ fn get_default_processors_path() -> std::path::PathBuf {
+     std::env::var_os("GHIDRA_SRC")
+         .map_or_else(|| ".".into(), std::path::PathBuf::from)
+--- a/icicle-vm/src/lib.rs
++++ b/icicle-vm/src/lib.rs
+@@ -14,7 +14,10 @@
+ pub use icicle_linux as linux;
+ 
+ pub use crate::{
+-    builder::{BuildError, build, build_with_path, sleigh_init, x86},
++    builder::{
++        BuildError, build, build_with_language, build_with_path,
++        register_helpers as builder_register_helpers, sleigh_init, sleigh_init_with_lang_id, x86,
++    },
+     injector::{CodeInjector, InjectorRef},
+ };
+ pub use icicle_cpu::BlockTable;

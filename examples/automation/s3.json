@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target": "esp32s3",
+  "steps": [
+    { "op": "at", "position": 12000 },
+    { "op": "input", "input": { "kind": "press", "part": "btn", "value": true } },
+    { "op": "at", "position": 24000 },
+    { "op": "part", "part": "btn", "field": "pressed", "equals": true },
+    { "op": "edges", "pin": "gpio.0", "from": 12000, "equals": ["low"] }
+  ]
+}

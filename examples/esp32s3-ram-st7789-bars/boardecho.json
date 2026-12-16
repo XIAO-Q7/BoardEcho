@@ -1,0 +1,10 @@
+{
+  "board": "esp32s3",
+  "bootMode": "ram_elf",
+  "toolchain": "xtensa-esp32s3-elf-gcc",
+  "cwd": ".",
+  "buildCommand": "make",
+  "firmwarePath": "esp32s3-ram-st7789-bars.elf",
+  "circuitPath": "circuit.json",
+  "autoReload": true
+}

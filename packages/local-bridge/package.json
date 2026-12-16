@@ -1,0 +1,16 @@
+{
+  "name": "@boardecho/local-bridge",
+  "version": "0.2.0",
+  "type": "module",
+  "bin": {
+    "boardecho-workbench": "bin/boardecho-workbench.js"
+  },
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "dependencies": {
+    "@boardecho/protocol": "*",
+    "ws": "^8.18.0"
+  },
+  "private": true
+}

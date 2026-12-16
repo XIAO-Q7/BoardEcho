@@ -1,0 +1,2 @@
+# Patch context and line endings are part of the upstream patch digests.
+tools/patches/*.patch -text -whitespace

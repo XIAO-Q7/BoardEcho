@@ -1,0 +1,43 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "parts": [
+      {
+        "id": "imu",
+        "type": "mpu9250",
+        "params": {
+          "ad0": false
+        }
+      },
+      {
+        "id": "lcd",
+        "type": "st7789",
+        "params": {
+          "width": 64,
+          "height": 48,
+          "ips": false,
+          "bgr_panel": false
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpiob.8", "imu.SCL"], "pull": "up" },
+      { "pins": ["gpiob.9", "imu.SDA"], "pull": "up" },
+      { "pins": ["gpiob.4", "lcd.CS"] },
+      { "pins": ["gpiob.3", "lcd.SCL"] },
+      { "pins": ["gpiob.5", "lcd.SDA"] },
+      { "pins": ["gpiod.3", "lcd.DC"] },
+      { "pins": ["gpiod.4", "lcd.RES"] },
+      { "pins": ["gpiod.5", "lcd.BLK"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "imu": { "x": 360, "y": -40 },
+    "lcd": { "x": 660, "y": -40 },
+    "ld1": { "x": 660, "y": 240 },
+    "ld2": { "x": 850, "y": 240 },
+    "ld3": { "x": 660, "y": 360 },
+    "b1": { "x": -290, "y": 240 }
+  }
+}

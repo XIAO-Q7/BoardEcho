@@ -1,0 +1,21 @@
+{
+  "target": "esp32s3",
+  "board": {
+    "parts": [
+      { "id": "btn", "type": "button", "params": { "active_low": true } },
+      { "id": "led1", "type": "led", "params": { "color": "green" } },
+      { "id": "led2", "type": "led", "params": { "color": "cyan" } }
+    ],
+    "nets": [
+      { "pins": ["gpio.0", "btn.OUT"], "pull": "up" },
+      { "pins": ["gpio.2", "led1.IN"] },
+      { "pins": ["gpio.5", "led2.IN"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "btn": { "x": -290, "y": 70 },
+    "led1": { "x": 360, "y": 20 },
+    "led2": { "x": 360, "y": 150 }
+  }
+}

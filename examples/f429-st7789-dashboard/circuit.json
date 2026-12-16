@@ -1,0 +1,42 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "parts": [
+      {
+        "id": "lcd",
+        "type": "st7789",
+        "params": {
+          "width": 96,
+          "height": 64,
+          "ips": false,
+          "bgr_panel": false
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch",
+        "params": {
+          "initial": false
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpiob.4", "lcd.CS"] },
+      { "pins": ["gpiob.3", "lcd.SCL"] },
+      { "pins": ["gpiob.5", "lcd.SDA"] },
+      { "pins": ["gpiod.3", "lcd.DC"] },
+      { "pins": ["gpiod.4", "lcd.RES"] },
+      { "pins": ["gpiod.5", "lcd.BLK"] },
+      { "pins": ["gpiod.0", "sw1.OUT"], "pull": "down" }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "lcd": { "x": 360, "y": -20 },
+    "sw1": { "x": 360, "y": 290 },
+    "ld1": { "x": 640, "y": 0 },
+    "ld2": { "x": 640, "y": 95 },
+    "ld3": { "x": 640, "y": 190 },
+    "b1": { "x": -290, "y": 240 }
+  }
+}

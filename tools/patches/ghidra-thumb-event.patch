@@ -1,0 +1,44 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -4350,11 +4350,13 @@
+ :sev^ItCond                        is TMode=1 & ItCond & op0=0xbf40
+ {
+    build ItCond;
++   SendEvent();
+ }
+ 
+ :sev^ItCond^".w"                      is TMode=1 & ItCond & op0=0xf3af; op0=0x8004
+ {
+    build ItCond;
++   SendEvent();
+ }
+ 
+ @endif # VERSION_6
+@@ -5404,9 +5406,14 @@
+ 
+ @if defined(VERSION_6)
+ 
++define pcodeop consumeLocalEvent;
++
+ :wfe^ItCond                        is TMode=1 & ItCond & op0=0xbf20
+ {
+-	WaitForEvent();
++   build ItCond;
++   local pending:1 = consumeLocalEvent();
++   if (pending) goto inst_next;
++   WaitForEvent();
+ }
+ 
+ :wfi^ItCond                        is TMode=1 & ItCond & op0=0xbf30
+@@ -5425,7 +5432,10 @@
+ 
+ :wfe^ItCond^".w"                      is TMode=1 & ItCond & op0=0xf3af; op0=0x8002
+ {
+-	WaitForEvent();
++   build ItCond;
++   local pending:1 = consumeLocalEvent();
++   if (pending) goto inst_next;
++   WaitForEvent();
+ }
+ 
+ :wfi^ItCond^".w"                      is TMode=1 & ItCond & op0=0xf3af; op0=0x8003

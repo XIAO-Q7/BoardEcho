@@ -1,0 +1,70 @@
+--- a/icicle-vm/src/lib.rs
++++ b/icicle-vm/src/lib.rs
+@@ -76,4 +76,8 @@
+     #[cfg(feature = "jit")]
+     jit_entry_counts: std::collections::HashMap<u64, u32>,
++    /// Optional target policy. Append complete groups to this first tiered
++    /// compilation only; no extra work on the fast dispatch path.
++    #[cfg(feature = "jit")]
++    pub jit_extend: Option<fn(&Vm, BlockKey, &mut Vec<usize>)>,
+     prev_isa_mode: u8,
+
+@@ -125,4 +129,6 @@
+             jit_entry_counts: std::collections::HashMap::new(),
+             #[cfg(feature = "jit")]
++            jit_extend: None,
++            #[cfg(feature = "jit")]
+             last_recompile: std::time::Instant::now(),
+             #[cfg(feature = "jit")]
+@@ -627,4 +633,6 @@
+         self.cpu.mem.clear();
+         self.code.flush_code();
++        #[cfg(feature = "jit")]
++        self.clear_jit_heat();
+         if cfg!(feature = "jit") && self.enable_jit {
+             self.jit.clear();
+@@ -722,4 +730,14 @@
+     }
+
++    #[cfg(feature = "jit")]
++    pub fn jit_heat(&self, addr: u64) -> u32 {
++        self.jit_entry_counts.get(&addr).copied().unwrap_or(0)
++    }
++
++    #[cfg(feature = "jit")]
++    pub fn clear_jit_heat(&mut self) {
++        self.jit_entry_counts.clear();
++    }
++
+     #[inline(never)]
+     #[cold]
+@@ -769,7 +787,27 @@
+         self.compiled_blocks += 1;
+         tracing::trace!("compile_block: key={key:x?} ({} new)", self.compiled_blocks);
+-        let blocks = group.range().collect::<Vec<_>>();
++        let mut blocks = group.range().collect::<Vec<_>>();
++        let single = blocks.len();
++        if self.jit_hot_threshold > 0 {
++            if let Some(extend) = self.jit_extend {
++                extend(self, key, &mut blocks);
++            }
++        }
+         let target = icicle_jit::CompilationTarget::new(&self.code.blocks, &blocks);
+-        if let Err(e) = self.jit.compile(&target) {
++        let mut result = self.jit.compile(&target);
++        if blocks.len() > single {
++            if result.is_ok() {
++                for &id in &blocks[single..] {
++                    if let Some(entry) = self.code.blocks[id].entry {
++                        self.jit_entry_counts.remove(&entry);
++                    }
++                }
++            } else {
++                // A speculative group must not make the ordinary path unavailable.
++                let base = icicle_jit::CompilationTarget::new(&self.code.blocks, &blocks[..single]);
++                result = self.jit.compile(&base);
++            }
++        }
++        if let Err(e) = result {
+             tracing::error!("JIT compilation failed: {:?}", e);
+             return icicle_jit::runtime::jit_compilation_error;

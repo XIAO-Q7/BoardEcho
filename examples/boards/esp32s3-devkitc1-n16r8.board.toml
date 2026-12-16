@@ -1,0 +1,23 @@
+schema = "tb-board/1"
+
+[board]
+id = "esp32s3-devkitc1-n16r8"
+name = "ESP32-S3-DevKitC-1 N16R8"
+chip = "esp32s3-wroom-n16r8"
+
+[[part]]
+id = "rgb"
+type = "ws2812"
+count = 1
+
+[[part]]
+id = "boot"
+type = "button"
+active_low = true
+
+[[net]]
+pins = ["gpio.48", "rgb.DIN"]
+
+[[net]]
+pins = ["gpio.0", "boot.OUT"]
+pull = "up"

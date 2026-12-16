@@ -1,0 +1,31 @@
+{
+  "target": "stm32f407vg",
+  "board": {
+    "parts": [
+      {
+        "id": "pc0",
+        "type": "pulse_counter",
+        "params": {
+          "edge": "rising",
+          "threshold": 5,
+          "active_low_alarm": false,
+          "auto_reset_ms": 0
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpiod.0", "pc0.IN"] },
+      { "pins": ["gpiod.1", "pc0.ALARM"] },
+      { "pins": ["gpiod.2", "pc0.RST"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "pc0": { "x": 360, "y": -10 },
+    "ld4": { "x": 640, "y": 0 },
+    "ld3": { "x": 640, "y": 90 },
+    "ld5": { "x": 640, "y": 180 },
+    "ld6": { "x": 640, "y": 270 },
+    "b1": { "x": -290, "y": 80 }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    {
+      "op": "waitUart",
+      "port": "usart1",
+      "text": "OK",
+      "until": 1200000,
+      "poll": 16384
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "busy",
+      "equals": 0
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "programs",
+      "equals": 2
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "erases",
+      "equals": 1
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "unsupported",
+      "equals": 0
+    },
+    {
+      "op": "memory",
+      "address": 536875304,
+      "hex": "1840ef005a00000050000000ff000000"
+    }
+  ]
+}

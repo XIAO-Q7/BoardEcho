@@ -1,0 +1,30 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -3879,9 +3879,15 @@
+ 	Rd0811 = Rd0811 s>> shift;
+ }
+ 
++define pcodeop cortexDivideZero;
+ :sdiv^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfb9 & Rn0003; op12=0xf & Rd0811 & thc0407=0xf & Rm0003
+ {
+     build ItCond;
++    if (Rm0003 != 0) goto <nonzero>;
++    cortexDivideZero();
++    Rd0811 = 0;
++    goto inst_next;
++<nonzero>
+     local result = Rn0003 s/ Rm0003;
+     Rd0811 = result;
+ }
+@@ -5305,6 +5311,11 @@
+ :udiv^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfbb & Rn0003; op12=0xf & Rd0811 & thc0407=0xf & Rm0003
+ {
+    build ItCond;
++    if (Rm0003 != 0) goto <nonzero>;
++    cortexDivideZero();
++    Rd0811 = 0;
++    goto inst_next;
++<nonzero>
+     result:8 = zext(Rn0003) / zext(Rm0003);
+     Rd0811 = result(0);
+ }

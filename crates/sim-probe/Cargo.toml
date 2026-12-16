@@ -1,0 +1,18 @@
+[package]
+name = "sim-probe"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[features]
+default = []
+jit = ["icicle-vm/jit", "dep:icicle-jit"]
+
+[dependencies]
+icicle-jit = { path = "../../tools/icicle-emu/icicle-jit", optional = true }
+icicle-vm = { path = "../../tools/icicle-emu/icicle-vm", default-features = false }
+pcode = { path = "../../tools/icicle-emu/sleigh/pcode" }
+
+[build-dependencies]
+cc = "1"

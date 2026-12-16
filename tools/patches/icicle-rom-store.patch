@@ -1,0 +1,66 @@
+diff --git a/icicle-mem/src/mmu.rs b/icicle-mem/src/mmu.rs
+index 8462e77..a6033f7 100644
+--- a/icicle-mem/src/mmu.rs
++++ b/icicle-mem/src/mmu.rs
+@@ -172,6 +172,9 @@ pub struct Mmu {
+     read_hooks: HookStore<dyn ReadHook>,
+     read_after_hooks: HookStore<dyn ReadAfterHook>,
+     write_hooks: HookStore<dyn WriteHook>,
++    /// Controller-owned ROM ranges [start,end), intercepted before a guest store.
++    /// Host writes with perm::NONE bypass this path. Hooks must not clear the MMU.
++    rom_store_hooks: Vec<(u64, u64, Option<Box<dyn WriteHook>>)>,
+ 
+     /// The underlying physical memory.
+     physical: physical::PhysicalMemory,
+@@ -225,6 +228,7 @@ impl Mmu {
+             read_hooks: HookStore::new(),
+             read_after_hooks: HookStore::new(),
+             write_hooks: HookStore::new(),
++            rom_store_hooks: Vec::new(),
+             last_io_handler: None,
+         }
+     }
+@@ -243,6 +247,18 @@ impl Mmu {
+         self.write_hooks.remove(id)
+     }
+ 
++    /// Register a non-overlapping controller-owned ROM window. The controller
++    /// applies accepted bytes itself; ordinary guest WRITE permission stays off.
++    pub fn add_rom_store_hook(&mut self, start: u64, end: u64, hook: Box<dyn WriteHook>) -> Option<u32> {
++        if start >= end || self.rom_store_hooks.iter().any(|(lo, hi, _)| start < *hi && *lo < end) {
++            return None;
++        }
++        let id = u32::try_from(self.rom_store_hooks.len()).ok()?;
++        self.tlb.clear();
++        self.rom_store_hooks.push((start, end, Some(hook)));
++        Some(id)
++    }
++
+     pub fn get_write_hook(&mut self, id: u32) -> &mut HookEntry<dyn WriteHook> {
+         self.tlb.clear();
+         &mut self.write_hooks.hooks[id as usize]
+@@ -283,6 +299,7 @@ impl Mmu {
+ 
+     pub fn clear(&mut self) {
+         self.tlb.clear();
++        self.rom_store_hooks.clear();
+         self.write_hooks.hooks.clear();
+         self.read_hooks.hooks.clear();
+         self.read_after_hooks.hooks.clear();
+@@ -1251,6 +1268,16 @@ impl Mmu {
+ 
+     #[inline(always)]
+     pub fn write<const N: usize>(&mut self, addr: u64, value: [u8; N], perm: u8) -> MemResult<()> {
++        if perm & perm::WRITE != 0 {
++            if let Some(end) = addr.checked_add(N as u64) {
++                if let Some(i) = self.rom_store_hooks.iter().position(|(lo, hi, _)| addr >= *lo && end <= *hi) {
++                    let mut hook = self.rom_store_hooks[i].2.take().ok_or(MemError::WriteViolation)?;
++                    hook.write(self, addr, &value);
++                    self.rom_store_hooks[i].2 = Some(hook);
++                    return Ok(());
++                }
++            }
++        }
+         match unsafe { self.tlb.write(addr, value, perm) } {
+             Err(MemError::Unmapped) => self.write_tlb_miss(addr, value, perm),
+             Err(MemError::Unaligned) if N != 1 => self.write_unaligned(addr, value, perm),

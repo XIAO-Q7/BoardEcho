@@ -1,0 +1,39 @@
+{
+  "name": "boardecho",
+  "private": true,
+  "type": "module",
+  "version": "0.2.0",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm run build -w @boardecho/protocol && npm run build -w @boardecho/local-bridge && npm run build -w @boardecho/web-app && npm run bundle -w packages/vscode-ext",
+    "check": "npm run build -w @boardecho/protocol && tsc --noEmit -p packages/local-bridge && tsc --noEmit -p packages/vscode-ext && svelte-check --tsconfig tsconfig.ui.json",
+    "dev": "npm run build -w @boardecho/protocol && npm run dev -w @boardecho/web-app",
+    "build:vscode": "npm run build -w @boardecho/protocol && npm run bundle -w packages/vscode-ext",
+    "experiment": "node tools/experiment.mjs",
+    "kernel": "bash tools/build_kernel.sh",
+    "assets": "bash tools/build_assets.sh",
+    "bootstrap": "python3 tools/setup_dependencies.py && npm run kernel && npm run assets && npm run build",
+    "verify": "bash tools/verify.sh",
+    "test": "npm run check && npm run build && node tests/test-bundle.mjs && node tests/test-workspace.mjs && npm run test:simulation && npm run test:automation",
+    "test:simulation": "node tests/test-kernel-transport.mjs && node tests/test-gpio-mirror.mjs && node tests/test-uart-frames.mjs && node tests/test-generator.mjs && node tests/test-signals.mjs && node --test tests/test-tool-plugins.mjs",
+    "test:automation": "node tests/test-automation.mjs && node tests/test-automation-cli.mjs && node tests/test-external-case.mjs && node tests/test-mcp.mjs",
+    "test:browser": "node tests/first-lab.mjs",
+    "test:native": "node tests/test-native-board.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "playwright-core": "1.61.0",
+    "prettier": "3.10.1",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte-check": "4.3.4",
+    "typescript": "5.9.3",
+    "vite": "8.3.4"
+  }
+}

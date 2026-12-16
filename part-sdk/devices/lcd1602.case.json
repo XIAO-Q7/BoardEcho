@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    { "op": "waitUart", "port": "usart1", "text": "OK", "until": 2000000, "poll": 8192 },
+    { "op": "part", "part": "chip", "field": "row1", "equals": "BoardEcho       " },
+    { "op": "part", "part": "chip", "field": "row2", "equals": "LCD 16x2        " },
+    { "op": "part", "part": "chip", "field": "writes", "equals": 17 },
+    { "op": "part", "part": "chip", "field": "unsupported", "equals": 0 }
+  ]
+}

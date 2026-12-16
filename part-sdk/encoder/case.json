@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    { "op": "at", "position": 5000 },
+    { "op": "input", "input": { "kind": "part_input", "part": "dial", "key": "cw" } },
+    { "op": "at", "position": 30000 },
+    { "op": "input", "input": { "kind": "part_input", "part": "dial", "key": "ccw" } },
+    { "op": "at", "position": 56000 },
+    { "op": "edges", "pin": "gpiod.0", "from": 5000, "equals": ["high", "low", "high", "low"] },
+    { "op": "edges", "pin": "gpiod.1", "from": 5000, "equals": ["high", "low", "high", "low"] },
+    { "op": "edges", "pin": "gpiob.0", "from": 5000, "equals": ["high", "low"] },
+    { "op": "edges", "pin": "gpiob.7", "from": 5000, "equals": ["high"] },
+    { "op": "part", "part": "dial", "field": "pending", "equals": 0 }
+  ]
+}

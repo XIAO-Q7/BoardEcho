@@ -1,0 +1,8 @@
+{
+  "target": "stm32u585ci",
+  "board": {
+    "parts": [],
+    "nets": []
+  },
+  "layout": {}
+}

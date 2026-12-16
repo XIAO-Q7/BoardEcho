@@ -1,0 +1,97 @@
+{
+  "name": "boardecho-workbench",
+  "displayName": "BoardEcho Circuit Workbench",
+  "description": "Wire and debug STM32 firmware in a simulated circuit inside VS Code.",
+  "version": "0.2.0",
+  "private": true,
+  "publisher": "boardecho",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Visualization"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onDebugResolve:cortex-debug",
+    "onDebugResolve:cppdbg"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "boardecho.openWorkbench",
+        "title": "BoardEcho: Open Circuit Workbench"
+      },
+      {
+        "command": "boardecho.loadFirmware",
+        "title": "BoardEcho: Load Firmware (.elf / .hex / .bin)"
+      },
+      {
+        "command": "boardecho.startDebug",
+        "title": "BoardEcho: Start Debug"
+      },
+      {
+        "command": "boardecho.generateLaunchConfig",
+        "title": "BoardEcho: Generate Debug launch.json"
+      },
+      {
+        "command": "boardecho.toggleGdbServer",
+        "title": "BoardEcho: Toggle Local GDB RSP Server"
+      }
+    ],
+    "configuration": {
+      "title": "BoardEcho",
+      "properties": {
+        "boardecho.gdbPort": {
+          "type": "number",
+          "default": 3333,
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Loopback GDB port. Set to 0 to choose a free port."
+        },
+        "boardecho.autoReloadFirmware": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reload the active workspace firmware after a build."
+        },
+        "boardecho.esp32s3.executionMode": {
+          "type": "string",
+          "enum": [
+            "fast",
+            "relaxed",
+            "scalar"
+          ],
+          "default": "fast",
+          "description": "Developer override for ESP32-S3 execution. The bundled WASI kernel resolves native requests to bounded batching."
+        },
+        "boardecho.esp32s3.openeth": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the open_eth Ethernet controller when loading ESP32-S3 firmware."
+        },
+        "boardecho.defaultBoard": {
+          "type": "string",
+          "default": "stm32f429zi",
+          "description": "Target for workspaces without a board in boardecho.json."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "bundle": "node build.mjs && vite build --config webview/vite.config.mts",
+    "vsix": "vsce package --no-dependencies --allow-missing-repository --skip-license"
+  },
+  "devDependencies": {
+    "@boardecho/protocol": "*",
+    "@boardecho/workbench-ui": "*",
+    "svelte": "5.59.2",
+    "@types/vscode": "1.90.0",
+    "esbuild": "^0.27.0",
+    "@vscode/vsce": "^3.6.0",
+    "jsonc-parser": "^3.3.1"
+  }
+}

@@ -1,0 +1,605 @@
+--- a/icicle-cpu/src/cpu.rs
++++ b/icicle-cpu/src/cpu.rs
+@@ -274,6 +274,14 @@
+     pub helpers: Vec<PcodeOpHelper>,
+     pub arch: Arch,
+ 
++    /// TwinBench patch: stop the VM at the next instruction boundary (see `request_exit`).
++    pub exit_requested: bool,
++
++    /// TwinBench patch: number of instructions of the current JIT block already started
++    /// (fuel is only deducted at the end of a JIT block). 0 outside JIT code. Keeps `icount()`
++    /// exact inside helpers, hooks and MMIO handlers called from JIT code.
++    pub jit_inst_offset: u64,
++
+     pub trace: Trace,
+ 
+     /// Handlers perform special operations when reading / writing to registers. Currently we
+@@ -320,6 +328,8 @@
+ 
+             helpers: Vec::new(),
+             arch,
++            exit_requested: false,
++            jit_inst_offset: 0,
+ 
+             trace: Trace::default(),
+             reg_handlers: UnsafeCell::new(vec![]),
+@@ -361,6 +371,14 @@
+         self.reg_handlers.get_mut().push((id, handler));
+     }
+ 
++    /// TwinBench patch: let the current instruction retire, then leave `Vm::run` with
++    /// `VmExit::InstructionLimit` before the next instruction executes. Used by device models and
++    /// helpers whose effects may make an exception pending (MMIO writes, PRIMASK/BASEPRI changes).
++    /// Instruction accounting is preserved: fuel is untouched until boundary exit.
++    pub fn request_exit(&mut self) {
++        self.exit_requested = true;
++    }
++
+     pub fn set_helper(&mut self, idx: u16, helper: PcodeOpHelper) {
+         if self.helpers.len() <= idx as usize {
+             let new_size = idx.checked_add(1).unwrap() as usize;
+@@ -388,7 +406,7 @@
+ 
+     #[inline]
+     pub fn icount(&self) -> u64 {
+-        self.icount + self.fuel.start - self.fuel.remaining
++        self.icount + self.fuel.start - self.fuel.remaining + self.jit_inst_offset
+     }
+ 
+     /// Translate a SLEIGH register offset to an Icicle varnode.
+@@ -628,6 +646,12 @@
+ 
+     fn next_instruction(&mut self, addr: u64, _len: u64) {
+         self.cpu.write_pc(addr);
++        if self.cpu.exit_requested {
++            // TwinBench patch: stop *before* this instruction (previous one has retired).
++            self.cpu.exception.code = ExceptionCode::InstructionLimit as u32;
++            self.cpu.exception.value = addr;
++            return;
++        }
+         match self.cpu.fuel.remaining.checked_sub(1) {
+             Some(fuel) => self.cpu.fuel.remaining = fuel,
+             None => {
+@@ -639,7 +663,18 @@
+ 
+     fn load_mem<const N: usize>(&mut self, id: pcode::MemId, addr: u64) -> Option<[u8; N]> {
+         match id {
+-            pcode::RAM_SPACE => match self.cpu.mem.read::<N>(addr, perm::READ) {
++            pcode::RAM_SPACE => match {
++                // TwinBench patch: time stamp for I/O models (instructions retired before
++                // the current one) and stop-after-instruction requests from I/O models.
++                self.cpu.mem.now = self.cpu.icount().saturating_sub(1);
++                self.cpu.mem.pc = self.cpu.read_pc();
++                let r = self.cpu.mem.read::<N>(addr, perm::READ);
++                if self.cpu.mem.exit_request {
++                    self.cpu.mem.exit_request = false;
++                    self.cpu.request_exit();
++                }
++                r
++            } {
+                 Ok(val) => Some(val),
+                 Err(err) => {
+                     self.exception(ExceptionCode::from_load_error(err), addr);
+@@ -680,7 +715,14 @@
+     ) -> Option<()> {
+         match id {
+             pcode::RAM_SPACE => {
+-                if let Err(err) = self.cpu.mem.write(addr, value, perm::WRITE) {
++                self.cpu.mem.now = self.cpu.icount().saturating_sub(1);
++                self.cpu.mem.pc = self.cpu.read_pc();
++                let r = self.cpu.mem.write(addr, value, perm::WRITE);
++                if self.cpu.mem.exit_request {
++                    self.cpu.mem.exit_request = false;
++                    self.cpu.request_exit();
++                }
++                if let Err(err) = r {
+                     self.exception(ExceptionCode::from_store_error(err), addr);
+                     return None;
+                 }
+--- a/icicle-cpu/src/lifter/mod.rs
++++ b/icicle-cpu/src/lifter/mod.rs
+@@ -12,6 +12,7 @@
+ 
+ pub use self::{
+     optimize::Optimizer,
++    optimize::PcodeOpEffect,
+     pcodeops::{PcodeOpInjector, get_injectors},
+     rewriter::read_pc_patcher,
+ };
+@@ -454,6 +455,11 @@
+         self.optimizer.mark_as_temporary(var_id);
+     }
+ 
++    /// TwinBench patch: declare the register side effects of a p-code helper.
++    pub fn set_pcodeop_effect(&mut self, id: pcode::PcodeOpId, effect: PcodeOpEffect) {
++        self.optimizer.pcodeop_effects.insert(id, effect);
++    }
++
+     pub fn lift_block<S>(&mut self, ctx: &mut Context<S>) -> Result<BlockGroup, DecodeError>
+     where
+         S: InstructionSource,
+--- a/icicle-cpu/src/lifter/optimize.rs
++++ b/icicle-cpu/src/lifter/optimize.rs
+@@ -4,6 +4,20 @@
+ 
+ use crate::exec::const_eval::{self, BitVecExt, ConstEval};
+ 
++/// TwinBench patch: declared side effects of a user-defined p-code operation (helper).
++///
++/// Helpers receive `&mut Cpu`, so without a declaration the optimizer cannot know which registers
++/// they read or write. Undeclared helpers are treated as `Opaque` (safe default).
++#[derive(Copy, Clone, Debug, PartialEq, Eq)]
++pub enum PcodeOpEffect {
++    /// Reads only its explicit inputs, writes only its explicit output.
++    Pure,
++    /// May read any register (e.g. FPSCR rounding mode), writes only its explicit output.
++    ReadsRegisters,
++    /// May read and write any register.
++    Opaque,
++}
++
+ pub struct Optimizer {
+     /// Configures whether the optimzer is operating on a block representing a single instruction
+     /// only. Within an instruction boundary we allow redundant loads/stores to be removed.
+@@ -29,6 +43,9 @@
+ 
+     /// The optimizer state used for evaluating an instruction.
+     const_eval: std::cell::RefCell<ConstEval>,
++
++    /// TwinBench patch: declared helper side effects (missing => Opaque).
++    pub pcodeop_effects: HashMap<pcode::PcodeOpId, PcodeOpEffect>,
+ }
+ 
+ impl Optimizer {
+@@ -42,6 +59,16 @@
+             block: pcode::Block::new(),
+             state: vec![],
+             const_eval: std::cell::RefCell::new(ConstEval::new()),
++            pcodeop_effects: HashMap::new(),
++        }
++    }
++
++    fn effect(&self, op: Op) -> Option<PcodeOpEffect> {
++        match op {
++            Op::PcodeOp(id) => {
++                Some(self.pcodeop_effects.get(&id).copied().unwrap_or(PcodeOpEffect::Opaque))
++            }
++            _ => None,
+         }
+     }
+ 
+@@ -168,7 +195,11 @@
+ 
+     /// Removes all instructions that write to a variable that is never read.
+     pub fn dead_store_elimination(&mut self, block: &mut pcode::Block) {
+-        let dead_code = self.dead_store_detector.get_dead_code(block, self.single_instruction_only);
++        let effects = &self.pcodeop_effects;
++        let dead_code = self.dead_store_detector.get_dead_code(block, self.single_instruction_only, |op| match op {
++            Op::PcodeOp(id) => effects.get(&id).copied().unwrap_or(PcodeOpEffect::Opaque) != PcodeOpEffect::Pure,
++            _ => false,
++        });
+         if dead_code.is_empty() {
+             return;
+         }
+@@ -192,6 +223,7 @@
+ 
+ /// Simplifies an instruction based information from const propagation
+ fn simplify(exec: &mut Optimizer, stmt: &Instruction) -> Option<(Instruction, const_eval::Value)> {
++    let opaque_helper = exec.effect(stmt.op) == Some(PcodeOpEffect::Opaque);
+     let state = exec.const_eval.get_mut();
+ 
+     // Perform const propagation on the inputs of the current instruction.
+@@ -233,7 +265,7 @@
+         // exec.barrier();
+     }
+ 
+-    if external_state_modifications(stmt.op) {
++    if external_state_modifications(stmt.op) || opaque_helper {
+         // Need to flush const evaluation state, since the target operation may modify any register.
+         state.clear();
+     }
+@@ -371,7 +403,11 @@
+         &mut self,
+         block: &pcode::Block,
+         single_instruction_only: bool,
++        reads_hidden_state: impl Fn(Op) -> bool,
+     ) -> &HashSet<usize> {
++        // TwinBench patch: set while scanning (in reverse) past a helper that may read any
++        // register; every earlier write to a persistent register is then live.
++        let mut hidden_read = false;
+         self.live_tmps.clear();
+         self.written_tmps.clear();
+ 
+@@ -418,9 +454,17 @@
+                 self.live_reads.clear();
+                 self.live_across_block.clear();
+                 self.last_write.clear();
++                hidden_read = false;
++            }
++
++            if reads_hidden_state(stmt.op) {
++                hidden_read = true;
++                self.last_write.clear();
+             }
+ 
+-            let is_live = self.is_live(stmt.output) || stmt.op.has_side_effects();
++            let is_live = self.is_live(stmt.output)
++                || stmt.op.has_side_effects()
++                || (hidden_read && self.should_persist(stmt.output.id));
+             if !is_live {
+                 self.dead_code.insert(i);
+                 continue;
+--- a/icicle-jit/src/runtime.rs
++++ b/icicle-jit/src/runtime.rs
+@@ -24,7 +24,16 @@
+ 
+ #[inline(always)]
+ fn load<const N: usize>(cpu_ptr: *mut Cpu, addr: u64) -> [u8; N] {
+-    let result = unsafe { (*cpu_ptr).mem.read(addr, perm::READ | perm::INIT) };
++    let result = unsafe {
++        let cpu = &mut *cpu_ptr;
++        cpu.mem.now = cpu.icount().saturating_sub(1);
++        cpu.mem.pc = cpu.read_pc();
++        let r = cpu.mem.read(addr, perm::READ | perm::INIT);
++        if std::mem::take(&mut cpu.mem.exit_request) {
++            cpu.request_exit();
++        }
++        r
++    };
+     match result {
+         Ok(v) => v,
+         Err(e) => {
+@@ -67,7 +76,16 @@
+ 
+ #[inline(always)]
+ fn store<const N: usize>(cpu_ptr: *mut Cpu, addr: u64, value: [u8; N]) {
+-    let result = unsafe { (*cpu_ptr).mem.write(addr, value, perm::WRITE) };
++    let result = unsafe {
++        let cpu = &mut *cpu_ptr;
++        cpu.mem.now = cpu.icount().saturating_sub(1);
++        cpu.mem.pc = cpu.read_pc();
++        let r = cpu.mem.write(addr, value, perm::WRITE);
++        if std::mem::take(&mut cpu.mem.exit_request) {
++            cpu.request_exit();
++        }
++        r
++    };
+     if let Err(e) = result {
+         unsafe {
+             (*cpu_ptr).exception.code = ExceptionCode::from_store_error(e) as u32;
+--- a/icicle-jit/src/translate/mem.rs
++++ b/icicle-jit/src/translate/mem.rs
+@@ -223,6 +223,7 @@
+ 
+     let size = output.size;
+     if !is_jit_supported_size(size) {
++        trans.sync_inst_offset();
+         trans.interpret(pcode::Instruction::from((
+             output,
+             pcode::Op::Load(pcode::RAM_SPACE),
+@@ -289,6 +290,7 @@
+ fn load_fallback(trans: &mut Translator, output: pcode::VarNode, guest_addr: Value) -> Value {
+     // Flush PC to memory to allow any memory hooks to have the correct value.
+     trans.flush_current_pc();
++    trans.sync_inst_offset();
+ 
+     let func = trans.symbols.mmu.load(output.size);
+     let value = if output.size == 16 {
+@@ -333,6 +335,7 @@
+ 
+     let size = value.size();
+     if !is_jit_supported_size(size) {
++        trans.sync_inst_offset();
+         trans.interpret(pcode::Instruction::from((
+             pcode::Op::Store(pcode::RAM_SPACE),
+             pcode::Inputs::new(guest_addr, value),
+@@ -396,6 +399,7 @@
+ fn store_fallback(trans: &mut Translator, size: u8, guest_addr: Value, value: Value) {
+     // Flush PC to memory to allow any memory hooks to have the correct value.
+     trans.flush_current_pc();
++    trans.sync_inst_offset();
+ 
+     let func = trans.symbols.mmu.store(size);
+     if size == 16 {
+--- a/icicle-jit/src/translate/mod.rs
++++ b/icicle-jit/src/translate/mod.rs
+@@ -230,6 +230,8 @@
+ gen_load_store!(_load_block_offset, store_block_offset, offset_of!(Cpu, block_offset), u64);
+ gen_load_store!(_load_block_id, store_block_id, offset_of!(Cpu, block_id), u64);
+ gen_load_store!(load_fuel, store_fuel, offset_of!(Cpu, fuel) + offset_of!(Fuel, remaining), u64);
++gen_load_store!(load_exit_requested, _store_exit_requested, offset_of!(Cpu, exit_requested), u8);
++gen_load_store!(_load_jit_inst_offset, store_jit_inst_offset, offset_of!(Cpu, jit_inst_offset), u64);
+ 
+ #[derive(Copy, Clone, Debug)]
+ struct WriteState {
+@@ -378,6 +380,8 @@
+         block_offset: 0,
+ 
+         exit_block,
++        inst_in_block: 0,
++        check_exit_at_next_inst: false,
+     };
+ 
+     for (id, block) in target.iter() {
+@@ -437,6 +441,11 @@
+ }
+ 
+ struct Translator<'a> {
++    /// TwinBench patch: instruction markers seen so far in the current block.
++    inst_in_block: u64,
++    /// TwinBench patch: an operation that may call `Cpu::request_exit` (helper, hook,
++    /// memory access that may hit MMIO) was emitted since the last instruction boundary.
++    check_exit_at_next_inst: bool,
+     ctx: &'a mut TranslatorCtx,
+     builder: FunctionBuilder<'a>,
+ 
+@@ -474,6 +483,7 @@
+ 
+         self.vm_ptr.store_block_id(&mut self.builder, block_id);
+         self.vm_ptr.store_block_offset(&mut self.builder, block_offset);
++        self.vm_ptr.store_jit_inst_offset(&mut self.builder, 0_u64);
+ 
+         let pc = self.resize_int(next_addr, 8, self.ctx.reg_pc.size);
+         self.vm_ptr.store_var(&mut self.builder, self.ctx.reg_pc, pc);
+@@ -781,6 +791,34 @@
+         // All temporaries are dead at this point. So they can purged at this point without flushing
+         // them to memory.
+         self.ctx.active_vars.retain(|id, _| *id > 0 && !self.ctx.temporaries.contains(id));
++
++        // TwinBench patch: honour `Cpu::request_exit` at the instruction boundary. Checked
++        // at the first instruction of every block and after operations that may request an exit.
++        if self.inst_in_block == 0 || self.check_exit_at_next_inst {
++            self.check_exit_at_next_inst = false;
++            let flag = self.vm_ptr.load_exit_requested(&mut self.builder);
++            let ok_block = self.builder.create_block();
++            let exit_block = self.builder.create_block();
++            self.builder.set_cold_block(exit_block);
++            self.builder.ins().brif(flag, exit_block, &[], ok_block, &[]);
++            {
++                self.builder.switch_to_block(exit_block);
++                self.builder.seal_block(exit_block);
++                // Exit *at* this marker: block_offset points to it, PC = this instruction.
++                self.exit_with_exception(ExceptionCode::InstructionLimit, addr);
++            }
++            self.builder.switch_to_block(ok_block);
++            self.builder.seal_block(ok_block);
++        }
++        self.inst_in_block += 1;
++    }
++
++    /// TwinBench patch: publish the in-block instruction index before calling into the
++    /// runtime so `Cpu::icount()` is exact for helpers, hooks and MMIO handlers.
++    pub(super) fn sync_inst_offset(&mut self) {
++        let k = self.inst_in_block;
++        self.vm_ptr.store_jit_inst_offset(&mut self.builder, k);
++        self.check_exit_at_next_inst = true;
+     }
+ 
+     fn translate_block(&mut self, block_id: usize, block: &IcicleBlock) {
+@@ -789,6 +827,8 @@
+         self.last_addr = block.start;
+         self.block_id = block_id as u64;
+         self.block_offset = 0;
++        self.inst_in_block = 0;
++        self.check_exit_at_next_inst = false;
+         self.ctx.active_vars.clear();
+ 
+         let clif_block = self.ctx.local_blocks.get(&block_id).unwrap();
+@@ -925,12 +965,14 @@
+                     self.vm_ptr.store_arg(&mut self.builder, id, value);
+                 }
+                 Op::PcodeOp(_id) => {
++                    ctx.trans.sync_inst_offset();
+                     ctx.trans.interpret(ctx.instruction);
+                     // The pcode operation may set an interupt, so check it here.
+                     // @fixme: avoid checking all helpers.
+                     self.maybe_exit_jit(None);
+                 }
+                 Op::Hook(id) => {
++                    ctx.trans.sync_inst_offset();
+                     ctx.call_hook(id);
+                     ctx.trans.maybe_exit_jit(None);
+                 }
+@@ -956,6 +998,7 @@
+                     {
+                         ctx.trans.builder.switch_to_block(hook_block);
+                         ctx.trans.builder.seal_block(hook_block);
++                        ctx.trans.sync_inst_offset();
+                         ctx.call_hook(id);
+                         ctx.trans.maybe_exit_jit(Some(continue_block));
+                     }
+@@ -1015,6 +1058,9 @@
+         let remaining_fuel = self.vm_ptr.load_fuel(&mut self.builder);
+         let new = self.builder.ins().iadd_imm(remaining_fuel, -(block.num_instructions as i64));
+         self.vm_ptr.store_fuel(&mut self.builder, new);
++        if self.check_exit_at_next_inst || self.inst_in_block > 0 {
++            self.vm_ptr.store_jit_inst_offset(&mut self.builder, 0_u64);
++        }
+ 
+         // Since we are exiting the block, reset the block offset and set the last address to after
+         // the completed instruction. This ensures that the runtime does not try to run clean up
+--- a/icicle-mem/src/lib.rs
++++ b/icicle-mem/src/lib.rs
+@@ -83,6 +83,19 @@
+     fn read(&mut self, addr: u64, buf: &mut [u8]) -> MemResult<()>;
+     fn write(&mut self, addr: u64, value: &[u8]) -> MemResult<()>;
+ 
++    /// TwinBench patch: called before every access with the number of instructions retired
++    /// before the accessing instruction (`Mmu::now`), so device models see exact virtual time.
++    fn set_time(&mut self, _now: u64) {}
++
++    /// TwinBench patch: address of the accessing instruction (`Mmu::pc`), for diagnostics.
++    fn set_pc(&mut self, _pc: u64) {}
++
++    /// TwinBench patch: polled after every access; returning true asks the CPU to stop
++    /// after the current instruction retires (e.g. a write that may change interrupt state).
++    fn take_exit_request(&mut self) -> bool {
++        false
++    }
++
+     fn snapshot(&mut self) -> Box<dyn Any> {
+         Box::new(())
+     }
+--- a/icicle-mem/src/mmu.rs
++++ b/icicle-mem/src/mmu.rs
+@@ -190,6 +190,15 @@
+     /// same address, we keep track of the last IO handler used and check if it matches the address
+     /// before doing a search for the region.
+     last_io_handler: Option<(u64, u64, IoHandler)>,
++
++    /// TwinBench patch: virtual time passed to I/O handlers (see `IoMemory::set_time`).
++    pub now: u64,
++
++    /// TwinBench patch: set when an I/O handler requested a stop after this instruction.
++    pub exit_request: bool,
++
++    /// TwinBench patch: address of the instruction performing the access (diagnostics).
++    pub pc: u64,
+ }
+ 
+ impl crate::Resettable for Mmu {
+@@ -230,6 +239,9 @@
+             write_hooks: HookStore::new(),
+             rom_store_hooks: Vec::new(),
+             last_io_handler: None,
++            now: 0,
++            exit_request: false,
++            pc: 0,
+         }
+     }
+ 
+@@ -1162,7 +1174,14 @@
+             ($id:expr) => {
+                 (|| {
+                     let mut buf = [0; N];
+-                    self.io[$id].read(addr, &mut buf)?;
++                    let io = &mut self.io[$id];
++                    io.set_time(self.now);
++                    io.set_pc(self.pc);
++                    let r = io.read(addr, &mut buf);
++                    if io.take_exit_request() {
++                        self.exit_request = true;
++                    }
++                    r?;
+                     Ok(buf)
+                 })()
+             };
+@@ -1230,7 +1249,16 @@
+                 let index = self.init_physical(addr, true).ok_or(MemError::OutOfMemory)?;
+                 self.write_physical(index, addr, value, perm)
+             }
+-            MemoryMapping::Io(id) => self.io[*id].write(addr, &value),
++            MemoryMapping::Io(id) => {
++                let io = &mut self.io[*id];
++                io.set_time(self.now);
++                io.set_pc(self.pc);
++                let r = io.write(addr, &value);
++                if io.take_exit_request() {
++                    self.exit_request = true;
++                }
++                r
++            }
+         };
+ 
+         // Handle case where we are writing across a mapping boundary (see `read_tlb_miss`).
+@@ -1274,6 +1302,7 @@
+                     let mut hook = self.rom_store_hooks[i].2.take().ok_or(MemError::WriteViolation)?;
+                     hook.write(self, addr, &value);
+                     self.rom_store_hooks[i].2 = Some(hook);
++                    self.exit_request = true;
+                     return Ok(());
+                 }
+             }
+--- a/icicle-vm/src/lib.rs
++++ b/icicle-vm/src/lib.rs
+@@ -49,6 +49,11 @@
+     pub jit: icicle_jit::JIT,
+     pub enable_jit: bool,
+     pub enable_recompilation: bool,
++
++    /// TwinBench patch: tiered compilation. A block group is JIT-compiled only after it has
++    /// been entered this many times; until then it runs in the interpreter. 0 = compile on first entry.
++    pub jit_hot_threshold: u32,
++    jit_entry_counts: std::collections::HashMap<u64, u32>,
+     prev_isa_mode: u8,
+ 
+     /// The number of new blocks that have been compiled since the last full recompilation step.
+@@ -91,6 +96,8 @@
+             prev_isa_mode: u8::MAX,
+ 
+             compiled_blocks: 0,
++            jit_hot_threshold: 0,
++            jit_entry_counts: std::collections::HashMap::new(),
+             last_recompile: std::time::Instant::now(),
+             recompile_offset: 0,
+             snapshots: BTreeMap::new(),
+@@ -102,6 +109,13 @@
+         self.env = Box::new(env)
+     }
+ 
++    /// TwinBench patch: rebuild JIT backend after changing `cpu.arch.sleigh.big_endian` (e.g. BE8).
++    pub fn rebuild_jit(&mut self) {
++        unsafe { self.jit.reset() };
++        self.jit = icicle_jit::JIT::new(&self.cpu);
++        self.jit_entry_counts.clear();
++    }
++
+     /// Gets a reference to the execution environment managed by the VM.
+     pub fn env_ref<T: Environment + 'static>(&self) -> Option<&T> {
+         self.env.as_any().downcast_ref::<T>()
+@@ -194,6 +208,12 @@
+                 }
+             }
+ 
++            // TwinBench patch: an exit requested by a helper or I/O model during the last
++            // instruction must not be lost when a block transition refills the fuel.
++            if std::mem::take(&mut self.cpu.exit_requested) {
++                return VmExit::InstructionLimit;
++            }
++
+             let instructions_to_exec = self.next_timer.saturating_sub(self.cpu.icount);
+             if instructions_to_exec > 0 {
+                 self.cpu.update_fuel(instructions_to_exec);
+@@ -236,12 +256,15 @@
+         if let Some(exit) = self.env.handle_exception(&mut self.cpu) {
+             return exit;
+         }
++        self.update_timer();
+ 
+         let code = ExceptionCode::from_u32(self.cpu.exception.code);
+         tracing::trace!("{code:?}: icount={}, next_timer={}", self.cpu.icount, self.next_timer);
+         match code {
+             ExceptionCode::None | ExceptionCode::InstructionLimit => {
+-                if self.cpu.icount >= self.icount_limit {
++                // Always consume the request so a stale request never ends the next run early.
++                let requested = std::mem::take(&mut self.cpu.exit_requested);
++                if self.cpu.icount >= self.icount_limit || requested {
+                     return VmExit::InstructionLimit;
+                 }
+                 if self.code.breakpoints.contains(&self.cpu.read_pc()) {
+@@ -522,6 +545,7 @@
+             }
+         }
+ 
++        self.cpu.jit_inst_offset = 0;
+         if self.cpu.block_offset != 0 {
+             self.jit_exit_before_end_of_block();
+         }
+@@ -689,6 +713,16 @@
+             return fn_ptr;
+         }
+ 
++        // TwinBench patch: interpret cold code; compile once the group is hot.
++        if self.jit_hot_threshold > 0 {
++            let n = self.jit_entry_counts.entry(addr).or_insert(0);
++            *n += 1;
++            if *n < self.jit_hot_threshold {
++                return icicle_jit::runtime::switch_to_interpreter;
++            }
++            self.jit_entry_counts.remove(&addr);
++        }
++
+         // The block needs to be compiled
+         self.compiled_blocks += 1;
+         tracing::trace!("compile_block: key={key:x?} ({} new)", self.compiled_blocks);

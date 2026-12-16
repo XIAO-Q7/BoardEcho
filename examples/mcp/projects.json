@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "button",
+      "firmware": "../../packages/web-app/public/samples/f429-button-led-uart.elf",
+      "case": "../automation/button.json",
+      "allowSteps": true
+    },
+    {
+      "id": "wiring",
+      "firmware": "../../packages/web-app/public/samples/f429-button-led-uart.elf",
+      "case": "../automation/wiring.json"
+    },
+    {
+      "id": "noop",
+      "firmware": "../../packages/web-app/public/samples/f429-noop.elf",
+      "case": "../automation/wiring.json"
+    },
+    {
+      "id": "u585",
+      "firmware": "../../packages/web-app/public/samples/u585-button-led-uart.elf",
+      "case": "../automation/u585.json",
+      "allowSteps": true
+    },
+    {
+      "id": "s3",
+      "firmware": "../../packages/web-app/public/samples/esp32s3-ram-gpio-uart.elf",
+      "case": "../automation/s3.json",
+      "circuit": "../esp32s3-ram-gpio-uart/circuit.json",
+      "allowSteps": true
+    }
+  ]
+}

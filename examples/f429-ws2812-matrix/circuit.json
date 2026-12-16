@@ -1,0 +1,37 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "parts": [
+      {
+        "id": "matrix",
+        "type": "ws2812",
+        "params": {
+          "count": 64,
+          "cols": 8,
+          "serpentine": false,
+          "color_order": "grb"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch",
+        "params": {
+          "initial": false
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpiod.2", "matrix.DIN"] },
+      { "pins": ["gpiod.0", "sw1.OUT"], "pull": "down" }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "matrix": { "x": 360, "y": -20 },
+    "sw1": { "x": 360, "y": 280 },
+    "ld1": { "x": 640, "y": 0 },
+    "ld2": { "x": 640, "y": 95 },
+    "ld3": { "x": 640, "y": 190 },
+    "b1": { "x": -290, "y": 240 }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "ws2812": [
+    {
+      "name": "Single RGB (1)",
+      "params": {
+        "count": 1,
+        "cols": 0,
+        "serpentine": false,
+        "row_offset": 0,
+        "col_offset": 0,
+        "color_order": "grb"
+      }
+    },
+    {
+      "name": "8-LED Strip",
+      "params": {
+        "count": 8,
+        "cols": 0,
+        "serpentine": false,
+        "row_offset": 0,
+        "col_offset": 0,
+        "color_order": "grb"
+      }
+    },
+    {
+      "name": "8×8 Matrix",
+      "params": {
+        "count": 64,
+        "cols": 8,
+        "serpentine": false,
+        "row_offset": 0,
+        "col_offset": 0,
+        "color_order": "grb"
+      }
+    },
+    {
+      "name": "8×8 Serpentine",
+      "params": {
+        "count": 64,
+        "cols": 8,
+        "serpentine": true,
+        "row_offset": 0,
+        "col_offset": 0,
+        "color_order": "grb"
+      }
+    },
+    {
+      "name": "8×8 Row+1 Offset",
+      "params": {
+        "count": 64,
+        "cols": 8,
+        "serpentine": true,
+        "row_offset": 1,
+        "col_offset": 0,
+        "color_order": "grb"
+      }
+    }
+  ],
+  "st7789": [
+    {
+      "name": "240×240 (0,0)",
+      "params": {
+        "width": 240,
+        "height": 240,
+        "col_offset": 0,
+        "row_offset": 0,
+        "ips": false,
+        "mirror_x": false,
+        "mirror_y": false,
+        "bgr_panel": false
+      }
+    },
+    {
+      "name": "240×240 (0,80)",
+      "params": {
+        "width": 240,
+        "height": 240,
+        "col_offset": 0,
+        "row_offset": 80,
+        "ips": true,
+        "mirror_x": false,
+        "mirror_y": false,
+        "bgr_panel": false
+      }
+    },
+    {
+      "name": "240×135 LilyGO (40,53)",
+      "params": {
+        "width": 240,
+        "height": 135,
+        "col_offset": 40,
+        "row_offset": 53,
+        "ips": true,
+        "mirror_x": false,
+        "mirror_y": false,
+        "bgr_panel": false
+      }
+    },
+    {
+      "name": "135×240 (52,40)",
+      "params": {
+        "width": 135,
+        "height": 240,
+        "col_offset": 52,
+        "row_offset": 40,
+        "ips": true,
+        "mirror_x": false,
+        "mirror_y": false,
+        "bgr_panel": false
+      }
+    },
+    {
+      "name": "240×320 (0,0)",
+      "params": {
+        "width": 240,
+        "height": 320,
+        "col_offset": 0,
+        "row_offset": 0,
+        "ips": false,
+        "mirror_x": false,
+        "mirror_y": false,
+        "bgr_panel": false
+      }
+    }
+  ]
+}

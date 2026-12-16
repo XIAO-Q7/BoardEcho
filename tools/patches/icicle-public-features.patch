@@ -1,0 +1,291 @@
+--- a/icicle-vm/Cargo.toml
++++ b/icicle-vm/Cargo.toml
+@@ -3,10 +3,15 @@
+ version = "0.2.0"
+ edition = "2021"
+ 
++[features]
++default = ["jit", "linux"]
++jit = ["dep:icicle-jit"]
++linux = ["dep:icicle-linux"]
++
+ [dependencies]
+ icicle-cpu = { path = "../icicle-cpu" }
+-icicle-linux = { path = "../icicle-linux" }
+-icicle-jit = { path = "../icicle-jit" }
++icicle-linux = { path = "../icicle-linux", optional = true }
++icicle-jit = { path = "../icicle-jit", optional = true }
+ anyhow = { workspace = true }
+ pcode = { workspace = true }
+ sleigh-runtime = { workspace = true }
+--- a/icicle-vm/src/lib.rs
++++ b/icicle-vm/src/lib.rs
+@@ -11,6 +11,7 @@
+ 
+ pub use icicle_cpu as cpu;
+ pub use icicle_cpu::VmExit;
++#[cfg(feature = "linux")]
+ pub use icicle_linux as linux;
+ 
+ pub use crate::{
+@@ -23,20 +24,39 @@
+ pub use icicle_cpu::BlockTable;
+ 
+ use std::{
+-    collections::{BTreeMap, HashSet},
++    collections::BTreeMap,
+     rc::Rc,
+ };
+ 
+ use icicle_cpu::{
+     BlockKey, Cpu, CpuSnapshot, Environment, Exception, ExceptionCode, InternalError, ValueSource,
+-    lifter::{self, DecodeError, Target, count_instructions},
++    lifter::{self, DecodeError, Target},
+     mem,
+ };
+ use pcode::PcodeDisplay;
+ 
+ use crate::{cpu::EnvironmentAny, injector::CodeInjectorAny};
+ 
++#[cfg(feature = "jit")]
++use std::collections::HashSet;
++#[cfg(feature = "jit")]
++use icicle_cpu::lifter::count_instructions;
++
+ const TRACE_EXEC: bool = false;
++
++#[cfg(feature = "jit")]
++use icicle_jit::JIT as Jit;
++#[cfg(not(feature = "jit"))]
++pub struct NoJit;
++#[cfg(not(feature = "jit"))]
++use NoJit as Jit;
++#[cfg(not(feature = "jit"))]
++impl NoJit {
++    fn new(_: &Cpu) -> Self { Self }
++    pub fn clear(&mut self) {}
++    fn clear_fast_lookup(&mut self) {}
++    fn invalidate(&mut self, _: usize) {}
++}
+ 
+ pub struct Vm {
+     pub cpu: Box<Cpu>,
+@@ -46,13 +66,14 @@
+     pub next_timer: u64,
+     pub interrupt_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+     pub code: BlockTable,
+-    pub jit: icicle_jit::JIT,
++    pub jit: Jit,
+     pub enable_jit: bool,
+     pub enable_recompilation: bool,
+ 
+     /// TwinBench patch: tiered compilation. A block group is JIT-compiled only after it has
+     /// been entered this many times; until then it runs in the interpreter. 0 = compile on first entry.
+     pub jit_hot_threshold: u32,
++    #[cfg(feature = "jit")]
+     jit_entry_counts: std::collections::HashMap<u64, u32>,
+     prev_isa_mode: u8,
+ 
+@@ -62,15 +83,18 @@
+     injectors: Vec<Box<dyn CodeInjectorAny>>,
+ 
+     /// The last time the JIT was recompiled.
++    #[cfg(feature = "jit")]
+     last_recompile: std::time::Instant,
+ 
+     /// The offset to recompile from for block chaining.
++    #[cfg(feature = "jit")]
+     recompile_offset: usize,
+ 
+     /// Snapshots at different icounts for reverse execution.
+     snapshots: BTreeMap<u64, Rc<Snapshot>>,
+ }
+ 
++#[cfg(feature = "jit")]
+ impl Drop for Vm {
+     fn drop(&mut self) {
+         // Safety: After the Vm instance is destroyed there is no way to access the JIT code.
+@@ -80,7 +104,7 @@
+ 
+ impl Vm {
+     pub fn new(cpu: Box<Cpu>, lifter: lifter::BlockLifter) -> Self {
+-        let jit = icicle_jit::JIT::new(&cpu);
++        let jit = Jit::new(&cpu);
+         Self {
+             cpu,
+             env: Box::new(()),
+@@ -91,28 +115,42 @@
+             interrupt_flag: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+             code: BlockTable::default(),
+             jit,
+-            enable_jit: true,
++            enable_jit: cfg!(feature = "jit"),
+             enable_recompilation: true,
+             prev_isa_mode: u8::MAX,
+ 
+             compiled_blocks: 0,
+             jit_hot_threshold: 0,
++            #[cfg(feature = "jit")]
+             jit_entry_counts: std::collections::HashMap::new(),
++            #[cfg(feature = "jit")]
+             last_recompile: std::time::Instant::now(),
++            #[cfg(feature = "jit")]
+             recompile_offset: 0,
+             snapshots: BTreeMap::new(),
+         }
+     }
+ 
+     /// Set the current execution environment for the VM.
++    #[cfg(not(feature = "jit"))]
++    fn run_block_jit(&mut self) {
++        self.cpu.exception = (ExceptionCode::InternalError, InternalError::SwitchToInterpreter).into();
++    }
++    #[cfg(not(feature = "jit"))]
++    pub fn should_recompile(&self) -> bool { false }
++    #[cfg(not(feature = "jit"))]
++    pub fn recompile(&mut self) {}
++
+     pub fn set_env(&mut self, env: impl Environment + 'static) {
+         self.env = Box::new(env)
+     }
+ 
+     /// TwinBench patch: rebuild JIT backend after changing `cpu.arch.sleigh.big_endian` (e.g. BE8).
+     pub fn rebuild_jit(&mut self) {
++        #[cfg(feature = "jit")]
+         unsafe { self.jit.reset() };
+-        self.jit = icicle_jit::JIT::new(&self.cpu);
++        self.jit = Jit::new(&self.cpu);
++        #[cfg(feature = "jit")]
+         self.jit_entry_counts.clear();
+     }
+ 
+@@ -454,7 +492,7 @@
+                             self.cpu.block_id = group.blocks.0 as u64;
+                             self.cpu.block_offset = 0;
+ 
+-                            if self.enable_jit {
++                            if cfg!(feature = "jit") && self.enable_jit {
+                                 // We are now at the start of a new block, break out of the
+                                 // interpreter and try and re-enter the JIT.
+                                 break;
+@@ -507,6 +545,7 @@
+     }
+ 
+     #[inline]
++    #[cfg(feature = "jit")]
+     fn can_enter_jit(&mut self) -> bool {
+         // Avoid entering the JIT if: the jit is disabled, we are in the middle of a block, or we
+         // are at the start of an internal block.
+@@ -515,6 +554,7 @@
+             && self.enable_jit
+     }
+ 
++    #[cfg(feature = "jit")]
+     fn run_block_jit(&mut self) {
+         if !self.can_enter_jit() {
+             self.cpu.exception =
+@@ -556,6 +596,7 @@
+     }
+ 
+     #[cold]
++    #[cfg(feature = "jit")]
+     fn jit_exit_before_end_of_block(&mut self) {
+         // Since we exited before we reached the end of a block, we need to check how many
+         // instructions we executed in the block to adjust the consumed fuel.
+@@ -585,7 +626,7 @@
+         self.cpu.reset();
+         self.cpu.mem.clear();
+         self.code.flush_code();
+-        if self.enable_jit {
++        if cfg!(feature = "jit") && self.enable_jit {
+             self.jit.clear();
+         }
+         self.prev_isa_mode = u8::MAX;
+@@ -682,6 +723,7 @@
+ 
+     #[inline(never)]
+     #[cold]
++    #[cfg(feature = "jit")]
+     fn get_or_compile_jit_block(&mut self, addr: u64) -> icicle_jit::JitFunction {
+         // Try to find the block corresponding to the target address.
+         let key = self.get_block_key(addr);
+@@ -739,6 +781,7 @@
+         fn_ptr
+     }
+ 
++    #[cfg(feature = "jit")]
+     pub fn should_recompile(&self) -> bool {
+         self.compiled_blocks > 10 && self.last_recompile.elapsed().as_secs() > 60
+     }
+@@ -747,6 +790,7 @@
+     /// increasing cache locality, and allowing for block-chaining.
+     #[inline(never)]
+     #[cold]
++    #[cfg(feature = "jit")]
+     pub fn recompile(&mut self) {
+         let start = std::time::Instant::now();
+ 
+@@ -887,6 +931,7 @@
+ }
+ 
+ #[inline(never)]
++#[cfg(feature = "jit")]
+ fn print_jit_enter(vm: &mut Vm, next_addr: u64) {
+     eprintln!(
+         "jit_enter: next_addr={next_addr:#x}, fuel={}, icount={}",
+@@ -896,6 +941,7 @@
+ }
+ 
+ #[inline(never)]
++#[cfg(feature = "jit")]
+ fn print_jit_exit(vm: &mut Vm, next_addr: u64) {
+     eprintln!(
+         "jit_exit: (code={:?}, value={:x}), block={}, offset={}, next_addr={next_addr:#x}, fuel={}, icount={}",
+--- a/icicle-vm/src/env.rs
++++ b/icicle-vm/src/env.rs
+@@ -1,4 +1,6 @@
+-use std::{any::Any, path::PathBuf};
++use std::any::Any;
++#[cfg(feature = "linux")]
++use std::path::PathBuf;
+ 
+ use icicle_cpu::{
+     Cpu, Environment, EnvironmentAny, VmExit, debug_info::DebugInfo, elf::ElfLoader, pe::PeLoader,
+@@ -92,6 +94,7 @@
+ 
+ pub fn build_auto(vm: &mut Vm) -> Result<Box<dyn EnvironmentAny>, BuildError> {
+     match vm.cpu.arch.triple.operating_system {
++        #[cfg(feature = "linux")]
+         target_lexicon::OperatingSystem::Linux => {
+             let config = icicle_linux::KernelConfig::default();
+             let sysroot = std::env::var_os("ICICLE_SYSROOT")
+@@ -105,6 +108,7 @@
+     }
+ }
+ 
++#[cfg(feature = "linux")]
+ pub fn build_linux_env(
+     vm: &mut Vm,
+     config: &icicle_linux::KernelConfig,
+--- a/icicle-vm/src/builder.rs
++++ b/icicle-vm/src/builder.rs
+@@ -132,7 +132,7 @@
+     }
+ 
+     let mut vm = Vm::new(cpu, lifter);
+-    vm.enable_jit = config.enable_jit;
++    vm.enable_jit = cfg!(feature = "jit") && config.enable_jit;
+     register_helpers_for(&mut vm, config.triple.architecture);
+ 
+     Ok(vm)
+--- a/icicle-cpu/src/lifter/mod.rs
++++ b/icicle-cpu/src/lifter/mod.rs
+@@ -291,7 +291,7 @@
+ pub type BlockId = usize;
+ 
+ /// Constant to use for unknown labels.
+-const UNKNOWN_BLOCK: usize = 0xbadbadbadbad;
++const UNKNOWN_BLOCK: usize = usize::MAX;
+ 
+ /// Constant to use for labels that point to the next address
+ const NEXT_ADDR_LABEL: u16 = u16::MAX;

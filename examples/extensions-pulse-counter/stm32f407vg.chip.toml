@@ -1,0 +1,68 @@
+schema = "tb-chip/1"
+[chip]
+id = "stm32f407vg"
+name = "STM32F407VG Discovery"
+mcu = "STM32F407VGT6"
+extends = "stm32f429zi"
+
+[memory]
+flash_base = 0x0800_0000
+flash_size = 0x0010_0000
+ram_base = 0x2000_0000
+ram_size = 0x0002_0000
+extra_ram_base = 0x1000_0000
+extra_ram_size = 0x0001_0000
+
+[clock]
+hse_hz = 8_000_000
+
+[factory]
+dbgmcu_idcode = 0x1007_6413
+flash_size_kb = 1024
+
+[remove]
+instances = ["gpiof", "gpiog", "gpioh", "gpioi", "gpioj", "gpiok",
+             "dma2d", "ltdc", "spi4", "spi5", "spi6", "uart7", "uart8", "sai", "cryp", "hash"]
+
+[reference_board]
+replace = true
+
+[[reference_board.part]]
+id = "ld4"
+type = "led"
+color = "green"
+
+[[reference_board.net]]
+pins = ["gpiod.12", "ld4.IN"]
+
+[[reference_board.part]]
+id = "ld3"
+type = "led"
+color = "orange"
+
+[[reference_board.net]]
+pins = ["gpiod.13", "ld3.IN"]
+
+[[reference_board.part]]
+id = "ld5"
+type = "led"
+color = "red"
+
+[[reference_board.net]]
+pins = ["gpiod.14", "ld5.IN"]
+
+[[reference_board.part]]
+id = "ld6"
+type = "led"
+color = "blue"
+
+[[reference_board.net]]
+pins = ["gpiod.15", "ld6.IN"]
+
+[[reference_board.part]]
+id = "b1"
+type = "button"
+
+[[reference_board.net]]
+pins = ["gpioa.0", "b1.OUT"]
+pull = "down"

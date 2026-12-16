@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "target": "stm32u585ci",
+  "steps": [
+    { "op": "waitUart", "port": "usart1", "text": "U", "until": 4000 },
+    { "op": "at", "position": 12000 },
+    { "op": "input", "input": { "kind": "press", "part": "key", "value": true } },
+    { "op": "at", "position": 24000 },
+    { "op": "part", "part": "led", "field": "on", "equals": true },
+    { "op": "pin", "pin": "gpioc.13", "equals": "low" },
+    { "op": "input", "input": { "kind": "press", "part": "key", "value": false } },
+    { "op": "at", "position": 36000 },
+    { "op": "part", "part": "led", "field": "on", "equals": false },
+    { "op": "edges", "pin": "gpioc.13", "from": 12000, "equals": ["low", "high"] }
+  ]
+}

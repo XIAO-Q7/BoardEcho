@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "dial",
+      "firmware": "encoder/decoder.elf",
+      "case": "encoder/case.json",
+      "circuit": "encoder/normal.json",
+      "parts": ["encoder/quadrature.part.wasm"],
+      "allowSteps": true
+    },
+    {
+      "id": "swap",
+      "firmware": "encoder/decoder.elf",
+      "case": "encoder/case.json",
+      "circuit": "encoder/swap.json",
+      "parts": ["encoder/quadrature.part.wasm"]
+    },
+    {
+      "id": "open",
+      "firmware": "encoder/decoder.elf",
+      "case": "encoder/case.json",
+      "circuit": "encoder/open.json",
+      "parts": ["encoder/quadrature.part.wasm"]
+    }
+  ]
+}

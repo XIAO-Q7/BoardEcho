@@ -1,0 +1,12 @@
+schema = "tb-chip/1"
+
+[chip]
+id = "esp32s3-wroom-n8r2"
+name = "ESP32-S3-WROOM-1-N8R2"
+mcu = "ESP32-S3"
+extends = "esp32s3"
+
+[memory]
+flash_size = 8388608
+flash_profile = "dev-nor-rw"
+psram_profile = "qspi-2m"

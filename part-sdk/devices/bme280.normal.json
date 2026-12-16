@@ -1,0 +1,32 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "use_reference_board": false,
+    "parts": [
+      {
+        "id": "chip",
+        "type": "bme280"
+      }
+    ],
+    "nets": [
+      {
+        "pins": ["gpiod.0", "chip.SCL"],
+        "pull": "up"
+      },
+      {
+        "pins": ["gpiod.1", "chip.SDA"],
+        "pull": "up"
+      }
+    ]
+  },
+  "layout": {
+    "mcu": {
+      "x": 0,
+      "y": 0
+    },
+    "chip": {
+      "x": 410,
+      "y": 10
+    }
+  }
+}

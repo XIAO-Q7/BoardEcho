@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    {
+      "op": "waitUart",
+      "port": "usart1",
+      "text": "OK",
+      "until": 3000000,
+      "poll": 16384
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "on",
+      "equals": 1
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "written",
+      "equals": 1024
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "unsupported",
+      "equals": 0
+    }
+  ]
+}

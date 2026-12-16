@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["svelte", "vite/client", "node"],
+    "allowJs": true,
+    "isolatedModules": true
+  },
+  "include": [
+    "packages/workbench-ui/src/**/*",
+    "packages/web-app/src/**/*",
+    "packages/web-app/vite.config.ts",
+    "packages/vscode-ext/webview/src/**/*",
+    "packages/vscode-ext/webview/vite.config.mts"
+  ]
+}

@@ -1,0 +1,25 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -3011,20 +3011,14 @@
+ }
+ 
+ define pcodeop setStackMode;
++define pcodeop writeControlRegister;
+ 
+ :msr^ItCond control,Rn0003 		is TMode=1 & ItCond & op4=0xf38 & Rn0003; op12=0x8 & th_psrmask=8 & sysm=20 & control
+ {
+   build ItCond;
+   b:1 = isCurrentModePrivileged();
+   if (!b) goto inst_next;
+-  privileged:1 = (Rn0003 & 1) == 0;
+-  setThreadModePrivileged(privileged);
+-# TODO: not sure about the following semantics  
+-  b = isThreadMode();
+-  if (!b) goto inst_next;
+-  stackMode:1 = isUsingMainStack() == 1:1;
+-  setStackMode(stackMode);
+-# TODO: should we set sp ?
++  writeControlRegister(Rn0003);
+ }
+ 
+ @endif

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { WasiKernelNode } from '@boardecho/protocol/node';
+
+const web = 'packages/web-app/dist';
+const engine = 'vendor/kernel';
+const manifest = JSON.parse(await readFile(`${engine}/kernel-manifest.json`, 'utf8'));
+if (existsSync('.git') && !execFileSync('git', ['status', '--porcelain', '-uall']).length) {
+  assert.equal(manifest.commit, execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
+}
+const kernel = await WasiKernelNode.create();
+try {
+  const features = kernel.call('describe', { catalog: true }).features;
+  assert.equal(features.jit, false);
+  assert.deepEqual(features, manifest.features);
+  for (const f of ['core.wasm', 'processors.json', 'esp32s3-processors.json']) {
+    const data = await readFile(`${engine}/${f}`);
+    assert.equal(createHash('sha256').update(data).digest('hex'), manifest.files[f].sha256);
+    for (const dist of [web, 'packages/vscode-ext/dist']) {
+      assert.ok((await readFile(`${dist}/kernel/${f}`)).equals(data), `Unexpected engine in ${dist}/${f}`);
+    }
+  }
+  assert.ok(!(await readFile(`${engine}/core.wasm`)).includes(await readFile('tools/dependencies.lock.json')));
+  const samples = await readdir(`${web}/samples`);
+  const demos = samples.filter((s) => s.endsWith('.elf'));
+  assert.equal(demos.length, 13);
+  for (const name of demos) {
+    const id = name.slice(0, -4);
+    const bytes = await readFile(`${web}/samples/${name}`);
+    assert.ok(bytes.equals(await readFile(`examples/${id}/${name}`)), `Stale example: ${id}`);
+    const { target, board } = JSON.parse(await readFile(`${web}/samples/${id}.circuit.json`, 'utf8'));
+    const config = JSON.parse(await readFile(`examples/${id}/boardecho.json`, 'utf8'));
+    assert.equal(config.board, target);
+    assert.equal(config.firmwarePath, name);
+    const base64 = bytes.toString('base64');
+    const options = target === 'esp32s3' ? { boot_mode: 'ram_download', elf: { base64 } } : { firmware_base64: base64 };
+    const use_reference_board = board.use_reference_board ?? true;
+    assert.equal(kernel.call('load', { target, board, use_reference_board, ...options }).target, target, id);
+  }
+  const extra = JSON.parse(await readFile(`${web}/samples/f429-switch.circuit.json`, 'utf8'));
+  assert.equal(kernel.call('validate_board', extra).ok, true);
+  assert.match(await readFile(`${web}/notices/FreeRTOS-NOTICE.md`, 'utf8'), /Amazon\.com/);
+  console.log(`PASS bundle: engine provenance, web/extension parity, ${demos.length} demo loads, switch and notices`);
+} finally {
+  await kernel.dispose();
+}

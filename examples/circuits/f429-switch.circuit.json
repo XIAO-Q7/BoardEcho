@@ -1,0 +1,5 @@
+{
+ "target":"stm32f429zi",
+ "board":{"parts":[{"id":"sw","type":"switch"},{"id":"aux","type":"led","params":{"color":"amber"}}],"nets":[{"pins":["gpiod.0","sw.OUT"],"pull":"down"},{"pins":["gpiod.1","aux.IN"]}]},
+ "layout":{}
+}

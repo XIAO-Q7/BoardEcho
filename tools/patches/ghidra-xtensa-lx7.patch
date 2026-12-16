@@ -1,0 +1,1702 @@
+--- a/xtensaArch.sinc
++++ b/xtensaArch.sinc
+@@ -9,6 +9,15 @@
+     a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15
+ ];
+ 
++define register offset=0x3000 size=4 [
++    s3w16 s3w17 s3w18 s3w19 s3w20 s3w21 s3w22 s3w23
++    s3w24 s3w25 s3w26 s3w27 s3w28 s3w29 s3w30 s3w31
++    s3w32 s3w33 s3w34 s3w35 s3w36 s3w37 s3w38 s3w39
++    s3w40 s3w41 s3w42 s3w43 s3w44 s3w45 s3w46 s3w47
++    s3w48 s3w49 s3w50 s3w51 s3w52 s3w53 s3w54 s3w55
++    s3w56 s3w57 s3w58 s3w59 s3w60 s3w61 s3w62 s3w63
++];
++
+ # Temporary Address registers (facilitates simplified CALL register swapping used by decompiler)
+ define register offset=0x0080 size=4 [
+     t0 t1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11
+@@ -25,8 +34,8 @@
+ ];
+ 
+ define register offset=0x0400 size=4 [
+-user0		user1		user2		user3		user4		user5		user6		user7		user8		user9		user10		user11		user12		user13		user14		user15
+-user16		user17		user18		user19		user20		user21		user22		user23		user24		user25		user26		user27		user28		user29		user30		user31
++ACCX_0		ACCX_1		QACC_H_0		QACC_H_1		QACC_H_2		QACC_H_3		QACC_H_4		QACC_L_0		QACC_L_1		QACC_L_2		QACC_L_3		QACC_L_4		user12		SAR_BYTE		FFT_BIT_WIDTH		UA_STATE_0
++UA_STATE_1		UA_STATE_2		UA_STATE_3		user19		user20		user21		user22		user23		user24		user25		user26		user27		user28		user29		user30		user31
+ user32		user33		user34		user35		user36		user37		user38		user39		user40		user41		user42		user43		user44		user45		user46		user47
+ user48		user49		user50		user51		user52		user53		user54		user55		user56		user57		user58		user59		user60		user61		user62		user63
+ user64		user65		user66		user67		user68		user69		user70		user71		user72		user73		user74		user75		user76		user77		user78		user79
+@@ -81,8 +90,8 @@
+ @define PS_UM		"PS[5,1]"
+ @define	PS_RING		"PS[6,2]"
+ @define PS_OWB		"PS[8,4]"
+-@define PS_CALLINC	"PS[12,2]"
+-@define	PS_WOE		"PS[14,1]"
++@define PS_CALLINC	"PS[16,2]"
++@define	PS_WOE		"PS[18,1]"
+ 
+ 
+ define register offset=0xf000 size=4 contextreg;
+@@ -113,6 +122,7 @@
+     as     = (12,15)
+     fs     = (12,15)
+     bs     = (12,15)
++    srnum  = (8,15)
+     sr     = (8,15)
+     at     = (16,19)
+     ft     = (16,19)
+@@ -190,6 +200,7 @@
+     as     = (8,11)
+     fs     = (8,11)
+     bs     = (8,11)
++    srnum  = (8,15)
+     sr     = (8,15)
+     at     = (4,7)
+     ft     = (4,7)
+@@ -248,3 +259,69 @@
+ ;
+ 
+ @endif
++
++define register offset=0x3100 size=16 [ q0 q1 q2 q3 q4 q5 q6 q7 ];
++
++define token pie24(24)
++    p24_0_3 = (0,3)
++    p24_0_7 = (0,7)
++    p24_0_11 = (0,11)
++    p24_0_14 = (0,14)
++    p24_0_23 = (0,23)
++    p24_4_4 = (4,4)
++    p24_4_6 = (4,6)
++    p24_4_7 = (4,7)
++    p24_5_5 = (5,5)
++    p24_5_7 = (5,7)
++    p24_6_7 = (6,7)
++    p24_7_11 = (7,11)
++    p24_7_14 = (7,14)
++    p24_8_9 = (8,9)
++    p24_8_10 = (8,10)
++    p24_8_11 = (8,11)
++    p24_8_14 = (8,14)
++    p24_8_23 = (8,23)
++    p24_9_9 = (9,9)
++    p24_10_11 = (10,11)
++    p24_11_12 = (11,12)
++    p24_11_14 = (11,14)
++    p24_12_14 = (12,14)
++    p24_12_23 = (12,23)
++    p24_13_13 = (13,13)
++    p24_14_14 = (14,14)
++    p24_15_15 = (15,15)
++    p24_15_21 = (15,21)
++    p24_15_23 = (15,23)
++    p24_16_19 = (16,19)
++    p24_20_21 = (20,21)
++    p24_21_23 = (21,23)
++    p24_22_22 = (22,22)
++    p24_22_23 = (22,23)
++    p24_23_23 = (23,23);
++
++define token pie32(32)
++    p32_0_0 = (0,0)
++    p32_0_31 = (0,31)
++    p32_1_3 = (1,3)
++    p32_4_7 = (4,7)
++    p32_8_9 = (8,9)
++    p32_8_11 = (8,11)
++    p32_9_11 = (9,11)
++    p32_10_11 = (10,11)
++    p32_12_13 = (12,13)
++    p32_13_13 = (13,13)
++    p32_14_15 = (14,15)
++    p32_16_18 = (16,18)
++    p32_19_19 = (19,19)
++    p32_20_20 = (20,20)
++    p32_20_22 = (20,22)
++    p32_21_22 = (21,22)
++    p32_23_23 = (23,23)
++    p32_23_31 = (23,31)
++    p32_24_25 = (24,25)
++    p32_24_31 = (24,31)
++    p32_25_31 = (25,31)
++    p32_26_27 = (26,27)
++    p32_26_31 = (26,31)
++    p32_27_31 = (27,31)
++    p32_28_31 = (28,31);
+--- a/xtensaMain.sinc
++++ b/xtensaMain.sinc
+@@ -161,6 +161,36 @@
+ define pcodeop rur;
+ define pcodeop s32c1i;
+ define pcodeop release;
++define pcodeop s3SetBase;
++define pcodeop s3Guard;
++define pcodeop s3AtomicGuard;
++define pcodeop s3RegionCheck;
++define pcodeop s3CP0;
++define pcodeop s3FPArith;
++define pcodeop s3FPAssist;
++define pcodeop s3FPCompare;
++define pcodeop s3FPConvert;
++
++macro cp0Gate() {
++    s3CP0(CPENABLE, inst_start:4);
++}
++
++# Helpers return [per-operation FSR bits | raw result].
++macro fpArith(dst, s, t, op, acc) {
++    local v:8 = s3FPArith(s, t, op:1, FCR, acc:4);
++    dst = v:4;
++    FSR = FSR | v(4);
++}
++macro fpCompare(dst, s, t, op) {
++    local v:8 = s3FPCompare(s, t, op:1);
++    dst = v:1;
++    FSR = FSR | v(4);
++}
++macro fpConvert(dst, src, k, op) {
++    local v:8 = s3FPConvert(src, k:1, op:1, FCR);
++    dst = v:4;
++    FSR = FSR | v(4);
++}
+ define pcodeop restoreRegWindow;
+ define pcodeop rotateRegWindow;
+ define pcodeop sdct;
+@@ -277,22 +307,188 @@
+ r_b4constu: tmp is ar = 14        [ tmp = 0x80; ]   { export *[const]:4 tmp; }
+ r_b4constu: tmp is ar = 15        [ tmp = 0x100; ]  { export *[const]:4 tmp; }
+ 
+-Ret4: loc	is epsilon	[loc = ((inst_start + 3) & 0x0fffffff) | 0x40000000; ] { ret:4 = loc; export ret; }
+-Ret8: loc	is epsilon	[loc = ((inst_start + 3) & 0x0fffffff) | 0x80000000; ] { ret:4 = loc; export ret; }
+-Ret12: loc	is epsilon	[loc = ((inst_start + 3) & 0x0fffffff) | 0xc0000000; ] { ret:4 = loc; export ret; }
+-
+-:^instruction is phase=0 & loopMode=1 & instruction [ phase=1; ] {
++Ret4: loc	is epsilon	[loc = ((inst_start + 3) & 0x3fffffff) | 0x40000000; ] { ret:4 = loc; export ret; }
++Ret8: loc	is epsilon	[loc = ((inst_start + 3) & 0x3fffffff) | 0x80000000; ] { ret:4 = loc; export ret; }
++Ret12: loc	is epsilon	[loc = ((inst_start + 3) & 0x3fffffff) | 0xc0000000; ] { ret:4 = loc; export ret; }
++
++:^instruction is phase=0 & instruction [ phase=1; ] {
+ 	build instruction;
+-	if (LCOUNT == 0 || $(PS_EXCM)) goto inst_next;
++	if (LEND != inst_next || LCOUNT == 0 || $(PS_EXCM)) goto <done>;
+ 	LCOUNT = LCOUNT - 1;
+ 	goto [LBEG];
++<done>
+ }
+-:^instruction is phase=0 & loopMode=1 & loopEnd=1 & instruction
+-	[ loopMode=0; phase=1; ] {
+-	build instruction;
+-}
+-
+-:^instruction is phase=0 & loopMode=0 & instruction
+-	[ phase=1; ] {
+-	build instruction;
+-}
++
++define pcodeop s3Load128;
++define pcodeop s3Store128;
++define pcodeop s3CP3;
++define pcodeop s3PIEStop;
++define pcodeop s3Insert32;
++define pcodeop s3Extract32;
++define pcodeop s3Broadcast;
++define pcodeop s3Insert64;
++define pcodeop s3Zip;
++define pcodeop s3Window;
++define pcodeop s3ShiftAcc;
++define pcodeop s3ShiftQacc;
++define pcodeop s3Lane;
++define pcodeop s3Mac;
++macro cp3Gate() { s3CP3(CPENABLE, inst_start:4); }
++
++q24_15_20_21: "q0" is p24_15_15=0 & p24_20_21=0 { export q0; }
++q24_15_20_21: "q1" is p24_15_15=1 & p24_20_21=0 { export q1; }
++q24_15_20_21: "q2" is p24_15_15=0 & p24_20_21=1 { export q2; }
++q24_15_20_21: "q3" is p24_15_15=1 & p24_20_21=1 { export q3; }
++q24_15_20_21: "q4" is p24_15_15=0 & p24_20_21=2 { export q4; }
++q24_15_20_21: "q5" is p24_15_15=1 & p24_20_21=2 { export q5; }
++q24_15_20_21: "q6" is p24_15_15=0 & p24_20_21=3 { export q6; }
++q24_15_20_21: "q7" is p24_15_15=1 & p24_20_21=3 { export q7; }
++a24_4_5_6_7: "a0" is p24_4_7=0 { export a0; }
++a24_4_5_6_7: "a1" is p24_4_7=1 { export a1; }
++a24_4_5_6_7: "a2" is p24_4_7=2 { export a2; }
++a24_4_5_6_7: "a3" is p24_4_7=3 { export a3; }
++a24_4_5_6_7: "a4" is p24_4_7=4 { export a4; }
++a24_4_5_6_7: "a5" is p24_4_7=5 { export a5; }
++a24_4_5_6_7: "a6" is p24_4_7=6 { export a6; }
++a24_4_5_6_7: "a7" is p24_4_7=7 { export a7; }
++a24_4_5_6_7: "a8" is p24_4_7=8 { export a8; }
++a24_4_5_6_7: "a9" is p24_4_7=9 { export a9; }
++a24_4_5_6_7: "a10" is p24_4_7=10 { export a10; }
++a24_4_5_6_7: "a11" is p24_4_7=11 { export a11; }
++a24_4_5_6_7: "a12" is p24_4_7=12 { export a12; }
++a24_4_5_6_7: "a13" is p24_4_7=13 { export a13; }
++a24_4_5_6_7: "a14" is p24_4_7=14 { export a14; }
++a24_4_5_6_7: "a15" is p24_4_7=15 { export a15; }
++k24_8_9_10_11_12_13_14_22_16: v is p24_8_14 & p24_22_22 [ v = ((((p24_8_14 | (p24_22_22 << 7)) ^ 128) - 128)) * 16; ] { export *[const]:4 v; }
++a24_8_9_10_11: "a0" is p24_8_11=0 { export a0; }
++a24_8_9_10_11: "a1" is p24_8_11=1 { export a1; }
++a24_8_9_10_11: "a2" is p24_8_11=2 { export a2; }
++a24_8_9_10_11: "a3" is p24_8_11=3 { export a3; }
++a24_8_9_10_11: "a4" is p24_8_11=4 { export a4; }
++a24_8_9_10_11: "a5" is p24_8_11=5 { export a5; }
++a24_8_9_10_11: "a6" is p24_8_11=6 { export a6; }
++a24_8_9_10_11: "a7" is p24_8_11=7 { export a7; }
++a24_8_9_10_11: "a8" is p24_8_11=8 { export a8; }
++a24_8_9_10_11: "a9" is p24_8_11=9 { export a9; }
++a24_8_9_10_11: "a10" is p24_8_11=10 { export a10; }
++a24_8_9_10_11: "a11" is p24_8_11=11 { export a11; }
++a24_8_9_10_11: "a12" is p24_8_11=12 { export a12; }
++a24_8_9_10_11: "a13" is p24_8_11=13 { export a13; }
++a24_8_9_10_11: "a14" is p24_8_11=14 { export a14; }
++a24_8_9_10_11: "a15" is p24_8_11=15 { export a15; }
++k24_8_9_10_11_12_13_14_22_8: v is p24_8_14 & p24_22_22 [ v = ((((p24_8_14 | (p24_22_22 << 7)) ^ 128) - 128)) * 8; ] { export *[const]:4 v; }
++k24_8_9_10_11_12_13_14_22_4: v is p24_8_14 & p24_22_22 [ v = ((((p24_8_14 | (p24_22_22 << 7)) ^ 128) - 128)) * 4; ] { export *[const]:4 v; }
++k24_10_11_1: v is p24_10_11 [ v = (p24_10_11) * 1; ] { export *[const]:4 v; }
++q24_4_5_6: "q0" is p24_4_6=0 { export q0; }
++q24_4_5_6: "q1" is p24_4_6=1 { export q1; }
++q24_4_5_6: "q2" is p24_4_6=2 { export q2; }
++q24_4_5_6: "q3" is p24_4_6=3 { export q3; }
++q24_4_5_6: "q4" is p24_4_6=4 { export q4; }
++q24_4_5_6: "q5" is p24_4_6=5 { export q5; }
++q24_4_5_6: "q6" is p24_4_6=6 { export q6; }
++q24_4_5_6: "q7" is p24_4_6=7 { export q7; }
++q24_12_13_14: "q0" is p24_12_14=0 { export q0; }
++q24_12_13_14: "q1" is p24_12_14=1 { export q1; }
++q24_12_13_14: "q2" is p24_12_14=2 { export q2; }
++q24_12_13_14: "q3" is p24_12_14=3 { export q3; }
++q24_12_13_14: "q4" is p24_12_14=4 { export q4; }
++q24_12_13_14: "q5" is p24_12_14=5 { export q5; }
++q24_12_13_14: "q6" is p24_12_14=6 { export q6; }
++q24_12_13_14: "q7" is p24_12_14=7 { export q7; }
++q32_16_17_18: "q0" is p32_16_18=0 { export q0; }
++q32_16_17_18: "q1" is p32_16_18=1 { export q1; }
++q32_16_17_18: "q2" is p32_16_18=2 { export q2; }
++q32_16_17_18: "q3" is p32_16_18=3 { export q3; }
++q32_16_17_18: "q4" is p32_16_18=4 { export q4; }
++q32_16_17_18: "q5" is p32_16_18=5 { export q5; }
++q32_16_17_18: "q6" is p32_16_18=6 { export q6; }
++q32_16_17_18: "q7" is p32_16_18=7 { export q7; }
++a32_4_5_6_7: "a0" is p32_4_7=0 { export a0; }
++a32_4_5_6_7: "a1" is p32_4_7=1 { export a1; }
++a32_4_5_6_7: "a2" is p32_4_7=2 { export a2; }
++a32_4_5_6_7: "a3" is p32_4_7=3 { export a3; }
++a32_4_5_6_7: "a4" is p32_4_7=4 { export a4; }
++a32_4_5_6_7: "a5" is p32_4_7=5 { export a5; }
++a32_4_5_6_7: "a6" is p32_4_7=6 { export a6; }
++a32_4_5_6_7: "a7" is p32_4_7=7 { export a7; }
++a32_4_5_6_7: "a8" is p32_4_7=8 { export a8; }
++a32_4_5_6_7: "a9" is p32_4_7=9 { export a9; }
++a32_4_5_6_7: "a10" is p32_4_7=10 { export a10; }
++a32_4_5_6_7: "a11" is p32_4_7=11 { export a11; }
++a32_4_5_6_7: "a12" is p32_4_7=12 { export a12; }
++a32_4_5_6_7: "a13" is p32_4_7=13 { export a13; }
++a32_4_5_6_7: "a14" is p32_4_7=14 { export a14; }
++a32_4_5_6_7: "a15" is p32_4_7=15 { export a15; }
++k32_8_9_23_12_13_19_24_25_16: v is p32_8_9 & p32_23_23 & p32_12_13 & p32_19_19 & p32_24_25 [ v = ((((p32_8_9 | (p32_23_23 << 2) | (p32_12_13 << 3) | (p32_19_19 << 5) | (p32_24_25 << 6)) ^ 128) - 128)) * 16; ] { export *[const]:4 v; }
++q32_14_15_0: "q0" is p32_14_15=0 & p32_0_0=0 { export q0; }
++q32_14_15_0: "q1" is p32_14_15=1 & p32_0_0=0 { export q1; }
++q32_14_15_0: "q2" is p32_14_15=2 & p32_0_0=0 { export q2; }
++q32_14_15_0: "q3" is p32_14_15=3 & p32_0_0=0 { export q3; }
++q32_14_15_0: "q4" is p32_14_15=0 & p32_0_0=1 { export q4; }
++q32_14_15_0: "q5" is p32_14_15=1 & p32_0_0=1 { export q5; }
++q32_14_15_0: "q6" is p32_14_15=2 & p32_0_0=1 { export q6; }
++q32_14_15_0: "q7" is p32_14_15=3 & p32_0_0=1 { export q7; }
++q32_20_21_22: "q0" is p32_20_22=0 { export q0; }
++q32_20_21_22: "q1" is p32_20_22=1 { export q1; }
++q32_20_21_22: "q2" is p32_20_22=2 { export q2; }
++q32_20_21_22: "q3" is p32_20_22=3 { export q3; }
++q32_20_21_22: "q4" is p32_20_22=4 { export q4; }
++q32_20_21_22: "q5" is p32_20_22=5 { export q5; }
++q32_20_21_22: "q6" is p32_20_22=6 { export q6; }
++q32_20_21_22: "q7" is p32_20_22=7 { export q7; }
++a32_8_9_10_11: "a0" is p32_8_11=0 { export a0; }
++a32_8_9_10_11: "a1" is p32_8_11=1 { export a1; }
++a32_8_9_10_11: "a2" is p32_8_11=2 { export a2; }
++a32_8_9_10_11: "a3" is p32_8_11=3 { export a3; }
++a32_8_9_10_11: "a4" is p32_8_11=4 { export a4; }
++a32_8_9_10_11: "a5" is p32_8_11=5 { export a5; }
++a32_8_9_10_11: "a6" is p32_8_11=6 { export a6; }
++a32_8_9_10_11: "a7" is p32_8_11=7 { export a7; }
++a32_8_9_10_11: "a8" is p32_8_11=8 { export a8; }
++a32_8_9_10_11: "a9" is p32_8_11=9 { export a9; }
++a32_8_9_10_11: "a10" is p32_8_11=10 { export a10; }
++a32_8_9_10_11: "a11" is p32_8_11=11 { export a11; }
++a32_8_9_10_11: "a12" is p32_8_11=12 { export a12; }
++a32_8_9_10_11: "a13" is p32_8_11=13 { export a13; }
++a32_8_9_10_11: "a14" is p32_8_11=14 { export a14; }
++a32_8_9_10_11: "a15" is p32_8_11=15 { export a15; }
++q24_8_9_10: "q0" is p24_8_10=0 { export q0; }
++q24_8_9_10: "q1" is p24_8_10=1 { export q1; }
++q24_8_9_10: "q2" is p24_8_10=2 { export q2; }
++q24_8_9_10: "q3" is p24_8_10=3 { export q3; }
++q24_8_9_10: "q4" is p24_8_10=4 { export q4; }
++q24_8_9_10: "q5" is p24_8_10=5 { export q5; }
++q24_8_9_10: "q6" is p24_8_10=6 { export q6; }
++q24_8_9_10: "q7" is p24_8_10=7 { export q7; }
++q24_11_12_14: "q0" is p24_11_12=0 & p24_14_14=0 { export q0; }
++q24_11_12_14: "q1" is p24_11_12=1 & p24_14_14=0 { export q1; }
++q24_11_12_14: "q2" is p24_11_12=2 & p24_14_14=0 { export q2; }
++q24_11_12_14: "q3" is p24_11_12=3 & p24_14_14=0 { export q3; }
++q24_11_12_14: "q4" is p24_11_12=0 & p24_14_14=1 { export q4; }
++q24_11_12_14: "q5" is p24_11_12=1 & p24_14_14=1 { export q5; }
++q24_11_12_14: "q6" is p24_11_12=2 & p24_14_14=1 { export q6; }
++q24_11_12_14: "q7" is p24_11_12=3 & p24_14_14=1 { export q7; }
++q32_19_24_25: "q0" is p32_19_19=0 & p32_24_25=0 { export q0; }
++q32_19_24_25: "q1" is p32_19_19=1 & p32_24_25=0 { export q1; }
++q32_19_24_25: "q2" is p32_19_19=0 & p32_24_25=1 { export q2; }
++q32_19_24_25: "q3" is p32_19_19=1 & p32_24_25=1 { export q3; }
++q32_19_24_25: "q4" is p32_19_19=0 & p32_24_25=2 { export q4; }
++q32_19_24_25: "q5" is p32_19_19=1 & p32_24_25=2 { export q5; }
++q32_19_24_25: "q6" is p32_19_19=0 & p32_24_25=3 { export q6; }
++q32_19_24_25: "q7" is p32_19_19=1 & p32_24_25=3 { export q7; }
++q32_23_12_13: "q0" is p32_23_23=0 & p32_12_13=0 { export q0; }
++q32_23_12_13: "q1" is p32_23_23=1 & p32_12_13=0 { export q1; }
++q32_23_12_13: "q2" is p32_23_23=0 & p32_12_13=1 { export q2; }
++q32_23_12_13: "q3" is p32_23_23=1 & p32_12_13=1 { export q3; }
++q32_23_12_13: "q4" is p32_23_23=0 & p32_12_13=2 { export q4; }
++q32_23_12_13: "q5" is p32_23_23=1 & p32_12_13=2 { export q5; }
++q32_23_12_13: "q6" is p32_23_23=0 & p32_12_13=3 { export q6; }
++q32_23_12_13: "q7" is p32_23_23=1 & p32_12_13=3 { export q7; }
++k24_8_9_10_11_12_13_14_2: v is p24_8_14 [ v = (p24_8_14) * 2; ] { export *[const]:4 v; }
++k24_8_9_10_11_12_13_14_1: v is p24_8_14 [ v = (p24_8_14) * 1; ] { export *[const]:4 v; }
++k32_8_9_10_11_26_27_16: v is p32_8_11 & p32_26_27 [ v = ((((p32_8_11 | (p32_26_27 << 4)) ^ 32) - 32)) * 16; ] { export *[const]:4 v; }
++k24_15_20_21_1: v is p24_15_15 & p24_20_21 [ v = (p24_15_15 | (p24_20_21 << 1)) * 1; ] { export *[const]:4 v; }
++k32_16_17_18_1: v is p32_16_18 [ v = (p32_16_18) * 1; ] { export *[const]:4 v; }
++k24_4_15_20_21_1: v is p24_4_4 & p24_15_15 & p24_20_21 [ v = (p24_4_4 | (p24_15_15 << 1) | (p24_20_21 << 2)) * 1; ] { export *[const]:4 v; }
++k32_20_16_17_18_1: v is p32_20_20 & p32_16_18 [ v = (p32_20_20 | (p32_16_18 << 1)) * 1; ] { export *[const]:4 v; }
++k24_8_9_10_11_16: v is p24_8_11 [ v = ((((p24_8_11) ^ 8) - 8)) * 16; ] { export *[const]:4 v; }
+--- a/xtensaInstructions.sinc
++++ b/xtensaInstructions.sinc
+@@ -10,7 +10,8 @@
+ 
+ # ABS.S - Absolute Single Value (RRR), pg. 247.
+ :abs.s fr, fs is op2 = 0b1111 & op1 = 0b1010 & fr & fs & at = 0b0001 & op0 = 0b0000 {
+-	fr = abs(fs);
++    cp0Gate();
++    fr = fs & 0x7fffffff;
+ }
+ 
+ # ADD - Add (RRR), pg. 248.
+@@ -25,7 +26,8 @@
+ 
+ # ADD.S - Add Single (RRR), pg. 250.
+ :add.s fr, fs, ft is op2 = 0 & op1 = 0b1010 & fr & fs & ft & op0 = 0 {
+-	fr = fs f+ ft;
++    cp0Gate();
++    fpArith(fr, fs, ft, 0, 0);
+ }
+ 
+ # ADDI - Add Immediate (RRI8), pg. 251.
+@@ -324,27 +326,21 @@
+ :call4 call_srel_sh2 is call_srel_sh2 & Ret4 & bri8_n = 0b01 & op0 = 0b0101 {
+ 	$(PS_CALLINC) = 1;
+ 	a4 = Ret4;
+-	swap4();
+ 	call call_srel_sh2;
+-	restore4();
+ }
+ 
+ # CALL8 - Call PC-relative, Rotate Window by 8 (CALL), pg. 300.
+ :call8 call_srel_sh2 is call_srel_sh2 & Ret8 & bri8_n = 0b10 & op0 = 0b0101 {
+ 	$(PS_CALLINC) = 2;
+ 	a8 = Ret8;
+-	swap8();
+ 	call call_srel_sh2;
+-	restore8();
+ }
+ 
+ # CALL12 - Call PC-relative, Rotate Window by 12 (CALL), pg. 302.
+ :call12 call_srel_sh2 is call_srel_sh2 & Ret12 & bri8_n = 0b11 & op0 = 0b0101 {
+ 	$(PS_CALLINC) = 3;
+ 	a12 = Ret12;
+-	swap12();
+ 	call call_srel_sh2;
+-	restore12();
+ }
+ 
+ # CALLX0 - Non-windowed Call Register (CALLX), pg. 304.
+@@ -360,9 +356,7 @@
+ 	$(PS_CALLINC) = 1;
+ 	dest:4 = as;
+ 	a4 = Ret4;
+-	swap4();
+ 	call [dest];
+-	restore4();
+ }
+ 
+ # CALLX8 - Call Register, Rotate Window by 8 (CALLX), pg. 307.
+@@ -370,9 +364,7 @@
+ 	$(PS_CALLINC) = 2;
+ 	dest:4 = as;
+ 	a8 = Ret8;
+-	swap8();
+ 	call [dest];
+-	restore8();
+ }
+ 
+ # CALLX12 - Call Register, Rotate Window by 12 (CALLX), pg. 308.
+@@ -380,15 +372,13 @@
+ 	$(PS_CALLINC) = 3;
+ 	dest:4 = as;
+ 	a12 = Ret12;
+-	swap12();
+ 	call [dest];
+-	restore12();
+ }
+ 
+ # CEIL.S - Ceiling Single to Fixed (RRR), pg. 311.
+ :ceil.s ar, fs, op_t is op2 = 0b1011 & op1 = 0b1010 & ar & fs & op_t & op0 = 0 {
+-	local scale:4 = 1 << op_t;
+-	ar = ceil(fs f* int2float(scale));
++    cp0Gate();
++    fpConvert(ar, fs, op_t, 11);
+ }
+ 
+ # CLAMPS - Signed Clamp (RRR), pg. 312.
+@@ -474,7 +464,7 @@
+ 
+ # ENTRY - Subroutine Entry (BRI12), pg. 340.
+ :entry as, bri12_i12_sh3 is bri12_i12_sh3 & as & bri8_m = 0b00 & bri8_n = 0b11 & op0 = 0b0110 {
+-	local callSP = a1;
++	local callSP = as;
+ 	callinc:1 = $(PS_CALLINC);
+ 	rotateRegWindow(callinc);
+ 	as = callSP - zext(bri12_i12_sh3);
+@@ -504,14 +494,14 @@
+ 
+ # FLOAT.S - Convert Fixed to Single (RRR), pg. 346.
+ :float.s fr, as, op_t is op2 = 0b1100 & op1 = 0b1010 & fr & as & op_t & op0 = 0 {
+-	local scale:4 = 1 << op_t;
+-	fr = int2float(as) f/ int2float(scale);
++    cp0Gate();
++    fpConvert(fr, as, op_t, 12);
+ }
+ 
+ # FLOOR.S - Floor Single to Fixed (RRR), pg. 347.
+ :floor.s ar, fs, op_t is op2 = 0b1010 & op1 = 0b1010 & ar & fs & op_t & op0 = 0 {
+-	local scale:4 = 1 << op_t;
+-	ar = floor(fs f* int2float(scale));
++    cp0Gate();
++    fpConvert(ar, fs, op_t, 10);
+ }
+ 
+ # IDTLB - Invalidate Data TLB Entry (RRR), pg. 348.
+@@ -658,33 +648,38 @@
+ 
+ # LSI - Load Single Immediate, (RRI8) pg. 398.
+ :lsi ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0 & as & ft & op0 = 0b0011 {
++    cp0Gate();
+ 	local addr:4 = as + ri8_i8_sh2;
+ 	ft = *:4 addr;
+ }
+ 
+-# LSIU - Load Single Immediate with Update (RRI8), pg. 400.
+-:lsiu ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b1000 & as & ft & op0 = 0b0011 {
++# LSIP - Load Single Immediate with Update (RRI8), pg. 400.
++:lsip ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b1000 & as & ft & op0 = 0b0011 {
++    cp0Gate();
+ 	local addr:4 = as + ri8_i8_sh2;
+-	ft = *:4 addr;
++	ft = *:4 as;
+ 	as = addr;
+ }
+ 
+ # LSX - Load Single Indexed (RRR), pg. 402.
+ :lsx fr, as, at is op2 = 0 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++    cp0Gate();
+ 	local addr:4 = as+at;
+ 	fr = *:4 addr;
+ }
+ 
+-# LSXU - Load Single Indexed with Update (RRR), pg. 404.
+-:lsxu fr, as, at is op2 = 0b0001 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++# LSXP - Load Single Indexed with Update (RRR), pg. 404.
++:lsxp fr, as, at is op2 = 0b0001 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++    cp0Gate();
+ 	local addr:4 = as+at;
+-	fr = *:4 addr;
++	fr = *:4 as;
+ 	as = addr;
+ }
+ 
+ # MADD.S - Multiply and Add Single (RRR), pg. 406.
+ :madd.s fr, fs, ft is op2 = 0b0100 & op1 = 0b1010 & fr & fs & ft & op0 = 0 {
+-	fr = fr f+ (fs f* ft);
++    cp0Gate();
++    fpArith(fr, fs, ft, 4, fr);
+ }
+ 
+ # MAX - Maximum Value (RRR), pg. 407.
+@@ -723,6 +718,7 @@
+ 
+ # MOV.S - Move Single (RRR), pg. 414.
+ :mov.s fr, fs is op2 = 0b1111 & op1 = 0b1010 & fr & fs & at = 0 & op0 = 0 {
++    cp0Gate();
+ 	fr = fs;
+ }
+ 
+@@ -735,6 +731,7 @@
+ 
+ # MOVEQZ.S - Move Single if Equal to Zero (RRR), pg. 416.
+ :moveqz.s fr, fs, at is op2 = 0b1000 & op1 = 0b1011 & fr & fs & at & op0 = 0 {
++    cp0Gate();
+ 	if (at != 0) goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -749,6 +746,7 @@
+ 
+ # MOVF.S - Move Single if False (RRR), pg. 418.
+ :movf.s fr, fs, bt is op2 = 0b1100 & op1 = 0b1011 & fr & fs & bt & op0 = 0 {
++    cp0Gate();
+ 	if (bt)goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -763,6 +761,7 @@
+ 
+ # MOVGEZ.S - Move Single if Greater Than or Equal to Zero (RRR), pg. 420.
+ :movgez.s fr, fs, at is op2 = 0b1011 & op1 = 0b1011 & fr & fs & at & op0 = 0 {
++    cp0Gate();
+ 	if (at s< 0) goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -789,6 +788,7 @@
+ 
+ # MOVLTZ.S - Move Single if Less Than Zero (RRR), pg. 424.
+ :movltz.s fr, fs, at is op2 = 0b1010 & op1 = 0b1011 & fr & fs & at & op0 = 0 {
++    cp0Gate();
+ 	if (at s>= 0) goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -803,6 +803,7 @@
+ 
+ # MOVNEZ.S - Move Single if Not Equal to Zero (RRR), pg. 426.
+ :movnez.s fr, fs, at is op2 = 0b1001 & op1 = 0b1011 & fr & fs & at & op0 = 0 {
++    cp0Gate();
+ 	if (at == 0) goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -822,6 +823,7 @@
+ 
+ # MOVT.S - Move Single if True (RRR), pg. 429.
+ :movt.s fr, fs, bt is op2 = 0b1101 & op1 = 0b1011 & fr & fs & bt & op0 = 0 {
++    cp0Gate();
+ 	if (!bt) goto <end>;
+ 	fr = fs;
+ 	<end>
+@@ -829,12 +831,14 @@
+ 
+ # MSUB.S - Multiply and Subtract Single (RRR), pg. 430.
+ :msub.s fr, fs, ft is op2 = 0b0101 & op1 = 0b1010 & fr & fs & ft & op0 = 0 {
+-	fr = fr f- (fs f* ft);
++    cp0Gate();
++    fpArith(fr, fs, ft, 5, fr);
+ }
+ 
+ # MUL.S - Multiply Single (RRR), pg. 435.
+ :mul.s fr, fs, ft is op2 = 0b0010 & op1 = 0b1010 & fr & fs & ft & op0 = 0 {
+-	fr = fs f* ft;
++    cp0Gate();
++    fpArith(fr, fs, ft, 2, 0);
+ }
+ 
+ # MUL16S - Multiply 16-bit Signed (RRR), pg. 436.
+@@ -875,7 +879,8 @@
+ 
+ # NEG.S - Negate Single (RRR), pg. 458.
+ :neg.s fr, fs is op2 = 0b1111 & op1 = 0b1010 & fr & fs & at = 0b0110 & op0 = 0 {
+-	fr = 0 f- fs;
++    cp0Gate();
++    fr = fs ^ 0x80000000;
+ }
+ 
+ # NOP - No Operation (RRR), pg. 459.
+@@ -896,17 +901,20 @@
+ 
+ # OEQ.S - Compare Single Equal (RRR), pg. 463.
+ :oeq.s br, fs, ft is op2 = 0b0010 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = !nan(fs) && !nan(ft) && fs f== ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 2);
+ }
+ 
+ # OLE.S - Compare Single Ordered and Less Than or Equal (RRR), pg. 464
+ :ole.s br, fs, ft is op2 = 0b0110 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = !nan(fs) && !nan(ft) && fs f<= ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 6);
+ }
+ 
+ # OLT.S - Compare Single Ordered and Less Than (RRR), pg. 465.
+ :olt.s br, fs, ft is op2 = 0b0100 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = !nan(fs) && !nan(ft) && fs f< ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 4);
+ }
+ 
+ # MOV - Move (RRR), pg. 412. Special case of OR as, at, at.
+@@ -1035,6 +1043,7 @@
+ 
+ # RFR - Move FR to AR (RRR), pg. 490.
+ :rfr ar, fs is op2 = 0b1111 & op1 = 0b1010 & ar & fs & at = 0b0100 & op0 = 0 {
++    cp0Gate();
+ 	ar = fs;
+ }
+ 
+@@ -1070,22 +1079,13 @@
+ 
+ # ROTW - Rotate Window (RRR), pg. 496.
+ :rotw op_t_si4 is op2 = 0b0100 & op1 = 0 & ar = 0b1000 & as = 0 & op_t_si4 & op0 = 0 {
+-	WindowBase = WindowBase + op_t_si4;
++	s3SetBase(WindowBase + op_t_si4);
+ }
+ 
+ # ROUND.S - Round Single to Fixed (RRR), pg. 497.
+ :round.s ar, fs, op_t is op2 = 0b1000 & op1 = 0b1010 & ar & fs & op_t & op0 = 0 {
+-	local scale:4 = 1 << op_t;
+-	local result = fs f* int2float(scale);
+-	isNan:1 = nan(result);
+-	if (isNan) goto <bad>;
+-	ar = round(fs f* scale);
+-	goto <end>;
+-	<bad>
+-	ar = 0x80000000;
+-	if (fs f< 0) goto <end>;
+-	ar = 0x7fffffff;
+-	<end>
++    cp0Gate();
++    fpConvert(ar, fs, op_t, 8);
+ }
+ 
+ # RSIL - Read and Set Interrupt Level (RRR), pg. 498.
+@@ -1094,13 +1094,13 @@
+ }
+ 
+ # RSR - Read Special Register (RSR), pg. 500.
+-:rsr at, sr is op0 = 0 & op1 = 0b0011 & sr & at & op0 = 0 {
+-	at = rsr(sr:1);
++:rsr at, sr is op2 = 0 & op1 = 0b0011 & sr & srnum & at & op0 = 0 {
++	at = rsr(srnum:1);
+ }
+ 
+ # RSYNC - Register Read Synchronize (RRR), pg. 502.
+ :rsync is op2 = 0 & op1 = 0 & ar = 0b0010 & as = 0 & at = 0b0001 & op0 = 0 {
+-	rsync();
++	
+ }
+ 
+ 
+@@ -1123,6 +1123,7 @@
+ # S32C1I - Store 32-bit Compare Conditional (RRI8), pg. 506
+ :s32c1i at, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b1110 & as & at & op0 = 0b0010 {
+ 	local addr:4 = as + ri8_i8_sh2;
++	s3AtomicGuard(addr, inst_start:4);
+ 	old:4 = *:4 addr;
+ 	if (old != SCOMPARE1) goto <skip>;
+ 	*:4 addr = at;
+@@ -1248,14 +1249,16 @@
+ 
+ # SSI - Store Single Immediate (RRI8), pg. 534.
+ :ssi ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b0100 & as & ft & op0 = 0b0011 {
++    cp0Gate();
+ 	local addr:4 = as + ri8_i8_sh2;
+ 	*:4 addr = ft;
+ }
+ 
+-# SSIU - Store Single Immediate with Update (RRI8), pg. 536.
+-:ssiu ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b1100 & as & ft & op0 = 0b0011 {
++# SSIP - Store Single Immediate with Update (RRI8), pg. 536.
++:ssip ft, as, ri8_i8_sh2 is ri8_i8_sh2 & ar = 0b1100 & as & ft & op0 = 0b0011 {
++    cp0Gate();
+ 	local addr:4 = as + ri8_i8_sh2;
+-	*:4 addr = ft;
++	*:4 as = ft;
+ 	as = addr;
+ }
+ 
+@@ -1271,14 +1274,16 @@
+ 
+ # SSX - Store Single Indexed (RRR), pg. 540.
+ :ssx fr, as, at is op2 = 0b0100 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++    cp0Gate();
+ 	local addr:4 = as+at;
+ 	*:4 addr = fr;
+ }
+ 
+-# SSXU - Store Single Indexed with Update (RRR), pg. 541.
+-:ssxu fr, as, at is op2 = 0b0101 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++# SSXP - Store Single Indexed with Update (RRR), pg. 541.
++:ssxp fr, as, at is op2 = 0b0101 & op1 = 0b1000 & fr & as & at & op0 = 0 {
++    cp0Gate();
+ 	local addr:4 = as+at;
+-	*:4 addr = fr;
++	*:4 as = fr;
+ 	as = addr;
+ }
+ 
+@@ -1289,7 +1294,8 @@
+ 
+ # SUB.S - Subtract Single (RRR), pg. 543.
+ :sub.s fr, fs, ft is op2 = 0b0001 & op1 = 0b1010 & fr & fs & ft & op0 = 0 {
+-	fr = fs f- ft;
++    cp0Gate();
++    fpArith(fr, fs, ft, 1, 0);
+ }
+ 
+ # SUBX2 - Subtract with Shift by 1 (RRR), pg. 544.
+@@ -1314,54 +1320,44 @@
+ 
+ # TRUNC.S - Truncate Single to Fixed (RRR), pg. 548
+ :trunc.s ar, fs, op_t is op2 = 0b1001 & op1 = 0b1010 & ar & fs & op_t & op0 = 0 {
+-	local scale:4 = 1 << op_t;
+-	local result = fs f* int2float(scale);
+-	isNan:1 = nan(result);
+-	if (isNan) goto <bad>;
+-	ar = trunc(fs f* scale);
+-	goto <end>;
+-	<bad>
+-	ar = 0x80000000;
+-	if (fs f< 0) goto <end>;
+-	ar = 0x7fffffff;
+-	<end>
++    cp0Gate();
++    fpConvert(ar, fs, op_t, 9);
+ }
+ 
+ # UEQ.S - Compare Single Unordered or Equal (RRR), pg. 549.
+ :ueq.s br, fs, ft is op2 = 0b0011 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = nan(fs) || nan(ft) || fs f== ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 3);
+ }
+ 
+ # UFLOAT.S - Convert Unsigned Fixed to Single (RRR), pg. 550.
+ :ufloat.s fr, as, op_t is op2 = 0b1101 & op1 = 0b1010 & fr & as & op_t & op0 = 0 {
+-	local tmp:8 = zext(as);
+-	local scale:4 = 1 << op_t;
+-	fr = int2float(tmp) f/ int2float(scale);
++    cp0Gate();
++    fpConvert(fr, as, op_t, 13);
+ }
+ 
+ # ULE.S - Compare Single Unordered or Less Than or Equal (RRR), pg. 551.
+ :ule.s br, fs, ft is op2 = 0b0111 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = nan(fs) || nan(ft) || fs f<= ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 7);
+ }
+ 
+ # ULT.S - Compare Single Unordered or Less Than (RRR), pg. 552.
+ :ult.s br, fs, ft is op2 = 0b0101 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = nan(fs) || nan(ft) || fs f< ft;
++    cp0Gate();
++    fpCompare(br, fs, ft, 5);
+ }
+ 
+ # UN.S - Compare Single Unordered (RRR), pg. 554.
+ :un.s br, fs, ft is op2 = 0b0001 & op1 = 0b1011 & br & fs & ft & op0 = 0 {
+-	br = nan(fs) || nan(ft);
++    cp0Gate();
++    fpCompare(br, fs, ft, 1);
+ }
+ 
+ # UTRUNC.S - Truncate Single to Fixed Unsigned (RRR), pg. 555.
+ :utrunc.s ar, fs, op_t is op2 = 0b1110 & op1 = 0b1010 & ar & fs & op_t & op0 = 0 {
+-    local scale:4 = int2float(1:2 << op_t:2);
+-    local tmp:8 = trunc(fs f* scale);
+-    local posof = nan(fs) || (tmp >> 16) != 0;
+-    local negof = tmp s< 0;
+-    local noof  = !posof && !negof;
+-    ar = zext(posof)*0xffffffff + zext(negof)*0x80000000 + zext(noof)*tmp:4;
++    cp0Gate();
++    fpConvert(ar, fs, op_t, 14);
+ }
+ 
+ # WAITI - Wait Interrupt (RRR), pg. 556.
+@@ -1381,6 +1377,7 @@
+ 
+ # WFR - Move AR to FR (RRR), pg. 559.
+ :wfr fr, as is op2 = 0b1111 & op1 = 0b1010 & fr & as & at = 0b0101 & op0 = 0 {
++    cp0Gate();
+ 	fr = as;
+ }
+ 
+@@ -1390,13 +1387,13 @@
+ }
+ 
+ # WSR - Write Special Register (RRR), pg. 561.
+-:wsr at, sr is op2 = 0b0001 & op1 = 0b0011 & sr & at & op0 = 0 {
+-	wsr(sr:1, at);
++:wsr at, sr is op2 = 0b0001 & op1 = 0b0011 & sr & srnum & at & op0 = 0 {
++	wsr(srnum:1, at);
+ }
+ 
+ # WUR - Write User Register (RSR), pg. 563.
+-:wur at, sr is op2 = 0b1111 & op1 = 0b0011 & sr & at & op0 = 0 {
+-    wur(sr:1, at);
++:wur at, sr is op2 = 0b1111 & op1 = 0b0011 & sr & srnum & at & op0 = 0 {
++    wur(srnum:1, at);
+ }
+ 
+ # XOR - Bitwise Exclusive Or (RRR), pg. 564.
+@@ -1410,8 +1407,8 @@
+ }
+ 
+ # XSR - Exchange Special Register (RSR), pg. 566.
+-:xsr at, sr is op2 = 0b0110 & op1 = 0b0001 & sr & at & op0 = 0 {
+-    at = xsr(sr:1, at);
++:xsr at, sr is op2 = 0b0110 & op1 = 0b0001 & sr & srnum & at & op0 = 0 {
++    at = xsr(srnum:1, at);
+ }
+ 
+ ## MAC16 option ##
+@@ -1926,3 +1923,116 @@
+ 	LEND = &LoopOffset8;
+ 	if (as == 0) goto LoopOffset8;
+ }
++
++# LX7 set-on-less-than, including the unsigned carry idiom used by GCC.
++:saltu ar, as, at is op2=6 & op1=2 & ar & as & at & op0=0 { ar=zext(as < at); }
++:salt ar, as, at is op2=7 & op1=2 & ar & as & at & op0=0 { ar=zext(as s< at); }
++
++:const.s fr, 0 is op2=15 & op1=10 & fr & op_s=0 & op_t=3 & op0=0 {
++    cp0Gate();
++    fr = 0;
++}
++
++:const.s fr, 1 is op2=15 & op1=10 & fr & op_s=1 & op_t=3 & op0=0 {
++    cp0Gate();
++    fr = 0x3f800000;
++}
++
++:const.s fr, 2 is op2=15 & op1=10 & fr & op_s=2 & op_t=3 & op0=0 {
++    cp0Gate();
++    fr = 0x40000000;
++}
++
++:const.s fr, 3 is op2=15 & op1=10 & fr & op_s=3 & op_t=3 & op0=0 {
++    cp0Gate();
++    fr = 0x3f000000;
++}
++
++:rur.fcr ar is op2=14 & op1=3 & ar & op_st=232 & op0=0 {
++    cp0Gate();
++    ar = FCR;
++}
++:wur.fcr at is op2=15 & op1=3 & srnum=232 & at & op0=0 {
++    cp0Gate();
++    FCR = at & 0x7f;
++}
++
++:rur.fsr ar is op2=14 & op1=3 & ar & op_st=233 & op0=0 {
++    cp0Gate();
++    ar = FSR;
++}
++:wur.fsr at is op2=15 & op1=3 & srnum=233 & at & op0=0 {
++    cp0Gate();
++    FSR = at & 0xf80;
++}
++
++:maddn.s fr, fs, ft is op2=6 & op1=10 & fr & fs & ft & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, ft, 0:1, 0:4, fr);
++    fr = v:4;
++}
++
++:divn.s fr, fs, ft is op2=7 & op1=10 & fr & fs & ft & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, ft, 1:1, FCR, fr);
++    fr = v:4;
++    FSR = FSR | v(4);
++}
++
++:div0.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=7 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 2:1, 0:4, 0:4);
++    fr = v:4;
++}
++
++:recip0.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=8 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 3:1, 0:4, 0:4);
++    fr = v:4;
++    FSR = FSR | v(4);
++}
++
++:sqrt0.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=9 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 4:1, 0:4, 0:4);
++    fr = v:4;
++}
++
++:rsqrt0.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=10 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 5:1, 0:4, 0:4);
++    fr = v:4;
++    FSR = FSR | v(4);
++}
++
++:nexp01.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=11 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 6:1, 0:4, 0:4);
++    fr = v:4;
++}
++
++:mksadj.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=12 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 7:1, 0:4, 0:4);
++    fr = v:4;
++    FSR = FSR | v(4);
++}
++
++:mkdadj.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=13 & op0=0 {
++    cp0Gate();
++    local v:8 = s3FPAssist(fs, 0:4, 8:1, 0:4, fr);
++    fr = v:4;
++    FSR = FSR | v(4);
++}
++
++:addexp.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=14 & op0=0 {
++    cp0Gate();
++    local adj:4 = fs;
++    fr = ((fr ^ adj) & 0x80000000) | (((fr & 0x7f800000) + (adj & 0x7f800000) - 0x3f800000) & 0x7f800000) | (fr & 0x7fffff);
++}
++
++:addexpm.s fr, fs is op2=15 & op1=10 & fr & fs & op_t=15 & op0=0 {
++    cp0Gate();
++    local adj:4 = fs << 9;
++    fr = ((fr ^ adj) & 0x80000000) | (((fr & 0x7f800000) + (adj & 0x7f800000) - 0x3f800000) & 0x7f800000) | (fr & 0x7fffff);
++}
+--- a/xtensa_le.slaspec
++++ b/xtensa_le.slaspec
+@@ -6,7 +6,7 @@
+ 
+ @include "xtensaInstructions.sinc"
+ #@include "xtensa_depbits.sinc" #uncomment this to use depbits instruction, collides with floating point
+-@include "cust.sinc"
++# S3 CUST0/1 slots are EE.LDF/STF.64.XP.
+ @include "flix.sinc"
+ 
+ }
+--- a/flix.sinc
++++ b/flix.sinc
+@@ -1,3 +1,710 @@
++# ESP32-S3 PIE: TRM v1.8 chapter 1; esp-14.2.0_20241119 encodings.
++@if ENDIAN == "little"
++:ee.andq  is p24_0_3=0x4 & p24_8_9=0x0 & p24_12_14=0x3 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.bitrev  is p24_0_3=0x4 & p24_8_14=0x7b & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.clr_bit_gpio_out  is p24_0_3=0x4 & p24_12_23=0x764 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.cmul.s16  is p24_0_3=0x4 & p24_6_7=0x0 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.cmul.s16.ld.incp  is p32_1_3=0x7 & p32_10_11=0x3 & p32_20_22=0x0 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.cmul.s16.st.incp  is p32_1_3=0x7 & p32_10_11=0x0 & p32_19_19=0x0 & p32_24_31=0xe4 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.ams.s16.ld.incp  is p32_1_3=0x7 & p32_26_31=0x34 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.ams.s16.ld.incp.uaup  is p32_1_3=0x7 & p32_26_31=0x35 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.ams.s16.ld.r32.decp  is p32_1_3=0x7 & p32_26_31=0x36 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.ams.s16.st.incp  is p32_1_3=0x7 & p32_27_31=0x14 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.cmul.s16.ld.xp  is p32_1_3=0x7 & p32_26_31=0x37 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.cmul.s16.st.xp  is p32_1_3=0x7 & p32_27_31=0x15 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.r2bf.s16  is p24_0_3=0x4 & p24_9_9=0x0 & p24_16_19=0xc & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.fft.r2bf.s16.st.incp  is p32_1_3=0x7 & p32_8_11=0x4 & p32_13_13=0x0 & p32_19_19=0x1 & p32_24_31=0xe8 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.fft.vst.r32.decp  is p24_0_3=0x4 & p24_8_9=0x3 & p24_11_14=0x6 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.get_gpio_in  is p24_0_3=0x4 & p24_8_23=0x6508 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ld.128.usar.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_16_19=0x1 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; q24_15_20_21 = data; SAR_BYTE = a24_4_5_6_7 & 15; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.ld.128.usar.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x0 & p24_16_19=0xd & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; q24_15_20_21 = data; SAR_BYTE = a24_4_5_6_7 & 15; a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.ld.accx.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_15_21=0x1c & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = *:8 ptr; ACCX_0 = data:4; ACCX_1 = data(4) & 255; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.ld.qacc_h.h.32.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_4 is p24_0_3=0x4 & p24_15_21=0x3c & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_4 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = *:4 ptr; QACC_H_4 = data:4; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_4;
++}
++:ee.ld.qacc_h.l.128.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0xc & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; QACC_H_0 = data:4; QACC_H_1 = data(4); QACC_H_2 = data(8); QACC_H_3 = data(12); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.ld.qacc_l.h.32.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_4 is p24_0_3=0x4 & p24_15_21=0x2c & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_4 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = *:4 ptr; QACC_L_4 = data:4; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_4;
++}
++:ee.ld.qacc_l.l.128.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0x0 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; QACC_L_0 = data:4; QACC_L_1 = data(4); QACC_L_2 = data(8); QACC_L_3 = data(12); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.ld.ua_state.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0x20 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; UA_STATE_0 = data:4; UA_STATE_1 = data(4); UA_STATE_2 = data(8); UA_STATE_3 = data(12); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.ldf.128.ip  is p32_1_3=0x7 & p32_27_31=0x10 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.ldf.128.xp  is p32_1_3=0x7 & p32_27_31=0x11 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.ldf.64.ip  is p32_1_3=0x7 & p32_9_11=0x2 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.ldf.64.xp  is p24_0_3=0x0 & p24_16_19=0x6 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.s16.128.ip  is p24_0_3=0x4 & p24_15_21=0x2 & p24_23_23=0x0 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.s16.128.xp  is p24_0_3=0x4 & p24_12_23=0x7e4 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.s8.128.ip  is p24_0_3=0x4 & p24_15_21=0x22 & p24_23_23=0x0 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.s8.128.xp  is p24_0_3=0x4 & p24_12_23=0x714 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.u16.128.ip  is p24_0_3=0x4 & p24_15_21=0xa & p24_23_23=0x0 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.u16.128.xp  is p24_0_3=0x4 & p24_12_23=0x7a4 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.u8.128.ip  is p24_0_3=0x4 & p24_15_21=0x2a & p24_23_23=0x0 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldqa.u8.128.xp  is p24_0_3=0x4 & p24_12_23=0x704 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.ldxq.32  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x7 & p32_25_31=0x70 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.mov.s16.qacc  is p24_0_14=0x7f24 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.mov.s8.qacc  is p24_0_14=0x7f34 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.mov.u16.qacc  is p24_0_14=0x7f64 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.mov.u8.qacc  is p24_0_14=0x7f74 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.movi.32.a q24_15_20_21, a24_4_5_6_7, k24_10_11_1 is p24_0_3=0x4 & p24_8_9=0x1 & p24_12_14=0x7 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & k24_10_11_1 {
++    cp3Gate(); a24_4_5_6_7 = s3Extract32(q24_15_20_21, k24_10_11_1:4);
++}
++:ee.movi.32.q q24_15_20_21, a24_4_5_6_7, k24_10_11_1 is p24_0_3=0x4 & p24_8_9=0x2 & p24_12_14=0x3 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & k24_10_11_1 {
++    cp3Gate(); q24_15_20_21 = s3Insert32(q24_15_20_21, a24_4_5_6_7, k24_10_11_1:4);
++}
++:ee.notq  is p24_0_3=0x4 & p24_5_5=0x0 & p24_8_14=0x7f & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.orq  is p24_0_3=0x4 & p24_8_9=0x0 & p24_12_14=0x7 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.set_bit_gpio_out  is p24_0_3=0x4 & p24_12_23=0x754 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.slci.2q  is p24_0_3=0x4 & p24_8_11=0x6 & p24_16_19=0xc & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.slcxxp.2q  is p24_0_3=0x4 & p24_16_19=0x6 & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.src.q q24_4_5_6, q24_12_13_14, q24_15_20_21 is p24_0_3=0x4 & p24_7_11=0x6 & p24_16_19=0xc & p24_22_23=0x3 & q24_4_5_6 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); q24_4_5_6 = s3Window(q24_12_13_14, q24_15_20_21, SAR_BYTE);
++}
++:ee.src.q.ld.ip q32_16_17_18, a32_4_5_6_7, k32_8_9_23_12_13_19_24_25_16, q32_14_15_0, q32_20_21_22 is p32_1_3=0x7 & p32_10_11=0x0 & p32_26_31=0x38 & q32_16_17_18 & a32_4_5_6_7 & k32_8_9_23_12_13_19_24_25_16 & q32_14_15_0 & q32_20_21_22 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); q32_14_15_0 = s3Window(q32_14_15_0, q32_20_21_22, SAR_BYTE); q32_16_17_18 = data; a32_4_5_6_7 = a32_4_5_6_7 + k32_8_9_23_12_13_19_24_25_16;
++}
++:ee.src.q.ld.xp q32_16_17_18, a32_4_5_6_7, a32_8_9_10_11, q32_14_15_0, q32_20_21_22 is p32_1_3=0x7 & p32_12_13=0x0 & p32_19_19=0x0 & p32_23_31=0x1d0 & q32_16_17_18 & a32_4_5_6_7 & a32_8_9_10_11 & q32_14_15_0 & q32_20_21_22 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); q32_14_15_0 = s3Window(q32_14_15_0, q32_20_21_22, SAR_BYTE); q32_16_17_18 = data; a32_4_5_6_7 = a32_4_5_6_7 + a32_8_9_10_11;
++}
++:ee.src.q.qup q24_4_5_6, q24_12_13_14, q24_15_20_21 is p24_0_3=0x4 & p24_7_11=0xe & p24_16_19=0xc & p24_22_23=0x3 & q24_4_5_6 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local win:16 = s3Window(q24_12_13_14, q24_15_20_21, SAR_BYTE); q24_12_13_14 = q24_15_20_21; q24_4_5_6 = win;
++}
++:ee.srci.2q  is p24_0_3=0x4 & p24_8_11=0xa & p24_16_19=0xc & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.srcmb.s16.qacc q24_15_20_21, a24_4_5_6_7, "0" is p24_0_3=0x4 & p24_8_14=0x72 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 {
++    cp3Gate(); q24_15_20_21 = s3ShiftQacc(a24_4_5_6_7, 16:4);
++}
++:ee.srcmb.s16.qacc q24_15_20_21, a24_4_5_6_7, "1" is p24_0_3=0x4 & p24_8_14=0x76 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.srcmb.s8.qacc q24_15_20_21, a24_4_5_6_7, "0" is p24_0_3=0x4 & p24_8_14=0x7a & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 {
++    cp3Gate(); q24_15_20_21 = s3ShiftQacc(a24_4_5_6_7, 8:4);
++}
++:ee.srcmb.s8.qacc q24_15_20_21, a24_4_5_6_7, "1" is p24_0_3=0x4 & p24_8_14=0x7e & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.srcq.128.st.incp  is p24_0_3=0x4 & p24_8_11=0xe & p24_16_19=0xc & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.srcxxp.2q  is p24_0_3=0x4 & p24_16_19=0x6 & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.srs.accx a24_8_9_10_11, a24_4_5_6_7, "0" is p24_0_3=0x4 & p24_12_23=0x7e1 & a24_8_9_10_11 & a24_4_5_6_7 {
++    cp3Gate(); a24_8_9_10_11 = s3ShiftAcc(a24_4_5_6_7);
++}
++:ee.srs.accx a24_8_9_10_11, a24_4_5_6_7, "1" is p24_0_3=0x4 & p24_12_23=0x7e5 & a24_8_9_10_11 & a24_4_5_6_7 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.st.accx.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_15_21=0x4 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = zext(ACCX_0) | zext(ACCX_1) << 32; *:8 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.st.qacc_h.h.32.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_4 is p24_0_3=0x4 & p24_15_21=0x24 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_4 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = QACC_H_4; *:4 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_4;
++}
++:ee.st.qacc_h.l.128.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0x1a & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = zext(QACC_H_0) | zext(QACC_H_1) << 32 | zext(QACC_H_2) << 64 | zext(QACC_H_3) << 96; *:16 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.st.qacc_l.h.32.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_4 is p24_0_3=0x4 & p24_15_21=0x3a & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_4 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = QACC_L_4; *:4 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_4;
++}
++:ee.st.qacc_l.l.128.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0x18 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = zext(QACC_L_0) | zext(QACC_L_1) << 32 | zext(QACC_L_2) << 64 | zext(QACC_L_3) << 96; *:16 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.st.ua_state.ip a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_15_21=0x38 & p24_23_23=0x0 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = zext(UA_STATE_0) | zext(UA_STATE_1) << 32 | zext(UA_STATE_2) << 64 | zext(UA_STATE_3) << 96; *:16 ptr = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.stf.128.ip  is p32_1_3=0x7 & p32_27_31=0x12 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.stf.128.xp  is p32_1_3=0x7 & p32_27_31=0x13 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.stf.64.ip  is p32_1_3=0x7 & p32_9_11=0x3 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.stf.64.xp  is p24_0_3=0x0 & p24_16_19=0x7 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.stxq.32  is p32_1_3=0x7 & p32_8_11=0x0 & p32_16_18=0x0 & p32_25_31=0x73 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vadds.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x64 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 0:4, 16:4, SAR);
++}
++:ee.vadds.s16.ld.incp q32_19_24_25, a32_4_5_6_7, q32_16_17_18, q32_14_15_0, q32_23_12_13 is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x2 & p32_26_31=0x38 & q32_19_24_25 & a32_4_5_6_7 & q32_16_17_18 & q32_14_15_0 & q32_23_12_13 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); q32_16_17_18 = s3Lane(q32_14_15_0, q32_23_12_13, 0:4, 16:4, SAR); q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + 16;
++}
++:ee.vadds.s16.st.incp q32_20_21_22, a32_4_5_6_7, q32_16_17_18, q32_14_15_0, q32_23_12_13 is p32_1_3=0x7 & p32_8_11=0x0 & p32_19_19=0x1 & p32_24_31=0xe4 & q32_20_21_22 & a32_4_5_6_7 & q32_16_17_18 & q32_14_15_0 & q32_23_12_13 {
++    cp3Gate(); *:16 (a32_4_5_6_7 & 0xfffffff0) = q32_20_21_22; q32_16_17_18 = s3Lane(q32_14_15_0, q32_23_12_13, 0:4, 16:4, SAR); a32_4_5_6_7 = a32_4_5_6_7 + 16;
++}
++:ee.vadds.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x74 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 0:4, 32:4, SAR);
++}
++:ee.vadds.s32.ld.incp  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x3 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vadds.s32.st.incp  is p32_1_3=0x7 & p32_8_11=0x1 & p32_19_19=0x1 & p32_24_31=0xe4 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vadds.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x84 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 0:4, 8:4, SAR);
++}
++:ee.vadds.s8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xc & p32_20_22=0x1 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vadds.s8.st.incp  is p32_1_3=0x7 & p32_8_11=0x2 & p32_19_19=0x1 & p32_24_31=0xe4 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vcmp.eq.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x94 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 5:4, 16:4, SAR);
++}
++:ee.vcmp.eq.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xa4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 5:4, 32:4, SAR);
++}
++:ee.vcmp.eq.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xb4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 5:4, 8:4, SAR);
++}
++:ee.vcmp.gt.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xc4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 7:4, 16:4, SAR);
++}
++:ee.vcmp.gt.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xd4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 7:4, 32:4, SAR);
++}
++:ee.vcmp.gt.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xe4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 7:4, 8:4, SAR);
++}
++:ee.vcmp.lt.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xf4 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 6:4, 16:4, SAR);
++}
++:ee.vcmp.lt.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 6:4, 32:4, SAR);
++}
++:ee.vcmp.lt.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x14 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 6:4, 8:4, SAR);
++}
++:ee.vld.128.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_16_19=0x3 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; q24_15_20_21 = data; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.vld.128.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x2 & p24_16_19=0xd & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; local data:16 = *:16 ptr; q24_15_20_21 = data; a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vld.h.64.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_16_19=0x8 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = *:8 ptr; q24_15_20_21 = s3Insert64(q24_15_20_21, data, 1:4); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.vld.h.64.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x6 & p24_16_19=0xd & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = *:8 ptr; q24_15_20_21 = s3Insert64(q24_15_20_21, data, 1:4); a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vld.l.64.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_16_19=0x9 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = *:8 ptr; q24_15_20_21 = s3Insert64(q24_15_20_21, data, 0:4); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.vld.l.64.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x3 & p24_16_19=0xd & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; local data:8 = *:8 ptr; q24_15_20_21 = s3Insert64(q24_15_20_21, data, 0:4); a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vldbc.16 q24_15_20_21, a24_4_5_6_7 is p24_0_3=0x4 & p24_8_14=0x73 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffe; local data:2 = *:2 ptr; q24_15_20_21 = s3Broadcast(data, 16:4); 
++}
++:ee.vldbc.16.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_2 is p24_0_3=0x4 & p24_16_19=0x5 & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_2 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffe; local data:2 = *:2 ptr; q24_15_20_21 = s3Broadcast(data, 16:4); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_2;
++}
++:ee.vldbc.16.xp  is p24_0_3=0x4 & p24_12_14=0x4 & p24_16_19=0xd & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vldbc.32 q24_15_20_21, a24_4_5_6_7 is p24_0_3=0x4 & p24_8_14=0x77 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = *:4 ptr; q24_15_20_21 = s3Broadcast(data, 32:4); 
++}
++:ee.vldbc.32.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_4 is p24_0_3=0x4 & p24_16_19=0x2 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_4 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffffc; local data:4 = *:4 ptr; q24_15_20_21 = s3Broadcast(data, 32:4); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_4;
++}
++:ee.vldbc.32.xp  is p24_0_3=0x4 & p24_12_14=0x1 & p24_16_19=0xd & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vldbc.8 q24_15_20_21, a24_4_5_6_7 is p24_0_3=0x4 & p24_8_14=0x3b & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xffffffff; local data:1 = *:1 ptr; q24_15_20_21 = s3Broadcast(data, 8:4); 
++}
++:ee.vldbc.8.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_1 is p24_0_3=0x4 & p24_16_19=0x5 & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_1 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xffffffff; local data:1 = *:1 ptr; q24_15_20_21 = s3Broadcast(data, 8:4); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_1;
++}
++:ee.vldbc.8.xp  is p24_0_3=0x4 & p24_12_14=0x5 & p24_16_19=0xd & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vldhbc.16.incp  is p24_0_3=0x4 & p24_8_11=0x2 & p24_16_19=0xc & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmax.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x24 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 4:4, 16:4, SAR);
++}
++:ee.vmax.s16.ld.incp  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x1 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmax.s16.st.incp  is p32_1_3=0x7 & p32_8_11=0x3 & p32_19_19=0x1 & p32_24_31=0xe4 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmax.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x34 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 4:4, 32:4, SAR);
++}
++:ee.vmax.s32.ld.incp  is p32_1_3=0x7 & p32_8_11=0xe & p32_20_22=0x1 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmax.s32.st.incp  is p32_1_3=0x7 & p32_8_11=0x0 & p32_19_19=0x0 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmax.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x44 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 4:4, 8:4, SAR);
++}
++:ee.vmax.s8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xf & p32_20_22=0x1 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmax.s8.st.incp  is p32_1_3=0x7 & p32_8_11=0x0 & p32_19_19=0x1 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x54 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 3:4, 16:4, SAR);
++}
++:ee.vmin.s16.ld.incp  is p32_1_3=0x7 & p32_8_11=0xe & p32_20_22=0x2 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s16.st.incp  is p32_1_3=0x7 & p32_8_11=0x1 & p32_19_19=0x0 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x64 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 3:4, 32:4, SAR);
++}
++:ee.vmin.s32.ld.incp  is p32_1_3=0x7 & p32_8_11=0xe & p32_20_22=0x3 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s32.st.incp  is p32_1_3=0x7 & p32_8_11=0x1 & p32_19_19=0x1 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x74 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 3:4, 8:4, SAR);
++}
++:ee.vmin.s8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xf & p32_20_22=0x2 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmin.s8.st.incp  is p32_1_3=0x7 & p32_8_11=0x2 & p32_19_19=0x0 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x84 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 2:4, 16:4, SAR);
++}
++:ee.vmul.s16.ld.incp  is p32_1_3=0x7 & p32_8_11=0xf & p32_20_22=0x3 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.s16.st.incp  is p32_1_3=0x7 & p32_8_11=0x2 & p32_19_19=0x1 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0x94 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 2:4, 8:4, SAR);
++}
++:ee.vmul.s8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xc & p32_20_22=0x4 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.s8.st.incp  is p32_1_3=0x7 & p32_8_11=0x3 & p32_19_19=0x0 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.u16  is p24_0_7=0xa4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmul.u16.ld.incp  is p32_1_3=0x7 & p32_8_11=0xc & p32_20_22=0x5 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.u16.st.incp  is p32_1_3=0x7 & p32_8_11=0x3 & p32_19_19=0x1 & p32_24_31=0xe5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.u8  is p24_0_7=0xb4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmul.u8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xc & p32_20_22=0x6 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmul.u8.st.incp  is p32_1_3=0x7 & p32_8_11=0x0 & p32_19_19=0x1 & p32_24_31=0xe8 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.accx q24_8_9_10, q24_11_12_14 is p24_0_7=0x84 & p24_13_13=0x0 & p24_15_23=0x34 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 16:4, 0:4, 255:4);
++}
++:ee.vmulas.s16.accx.ld.ip  is p32_1_3=0x7 & p32_16_18=0x0 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.accx.ld.ip.qup q32_19_24_25, a32_4_5_6_7, k32_8_9_10_11_26_27_16, q32_14_15_0, q32_23_12_13, q32_20_21_22, q32_16_17_18 is p32_1_3=0x7 & p32_28_31=0x0 & q32_19_24_25 & a32_4_5_6_7 & k32_8_9_10_11_26_27_16 & q32_14_15_0 & q32_23_12_13 & q32_20_21_22 & q32_16_17_18 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); local win:16 = s3Window(q32_20_21_22, q32_16_17_18, SAR_BYTE); s3Mac(q32_14_15_0, q32_23_12_13, 16:4, 0:4, 255:4); q32_20_21_22 = win; q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + k32_8_9_10_11_26_27_16;
++}
++:ee.vmulas.s16.accx.ld.xp  is p32_1_3=0x7 & p32_16_18=0x0 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.accx.ld.xp.qup q32_19_24_25, a32_4_5_6_7, a32_8_9_10_11, q32_14_15_0, q32_23_12_13, q32_20_21_22, q32_16_17_18 is p32_1_3=0x7 & p32_26_31=0x2c & q32_19_24_25 & a32_4_5_6_7 & a32_8_9_10_11 & q32_14_15_0 & q32_23_12_13 & q32_20_21_22 & q32_16_17_18 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); local win:16 = s3Window(q32_20_21_22, q32_16_17_18, SAR_BYTE); s3Mac(q32_14_15_0, q32_23_12_13, 16:4, 0:4, 255:4); q32_20_21_22 = win; q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + a32_8_9_10_11;
++}
++:ee.vmulas.s16.qacc q24_8_9_10, q24_11_12_14 is p24_0_7=0x84 & p24_13_13=0x1 & p24_15_23=0x34 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 16:4, 1:4, 255:4);
++}
++:ee.vmulas.s16.qacc.ld.ip  is p32_1_3=0x7 & p32_16_18=0x1 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.qacc.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x1 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.qacc.ld.xp  is p32_1_3=0x7 & p32_16_18=0x1 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.qacc.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x2d & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s16.qacc.ldbc.incp  is p24_0_3=0x4 & p24_16_19=0x7 & p24_21_23=0x4 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.s16.qacc.ldbc.incp.qup  is p32_1_3=0x7 & p32_8_11=0x8 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.accx q24_8_9_10, q24_11_12_14 is p24_0_7=0xc4 & p24_13_13=0x0 & p24_15_23=0x34 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 8:4, 0:4, 255:4);
++}
++:ee.vmulas.s8.accx.ld.ip q32_19_24_25, a32_4_5_6_7, k32_8_9_10_11_26_27_16, q32_14_15_0, q32_23_12_13 is p32_1_3=0x7 & p32_16_18=0x2 & p32_20_22=0x0 & p32_28_31=0xf & q32_19_24_25 & a32_4_5_6_7 & k32_8_9_10_11_26_27_16 & q32_14_15_0 & q32_23_12_13 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); s3Mac(q32_14_15_0, q32_23_12_13, 8:4, 0:4, 255:4); q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + k32_8_9_10_11_26_27_16;
++}
++:ee.vmulas.s8.accx.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x2 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.accx.ld.xp  is p32_1_3=0x7 & p32_16_18=0x2 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.accx.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x2e & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.qacc q24_8_9_10, q24_11_12_14 is p24_0_7=0xc4 & p24_13_13=0x1 & p24_15_23=0x34 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 8:4, 1:4, 255:4);
++}
++:ee.vmulas.s8.qacc.ld.ip  is p32_1_3=0x7 & p32_16_18=0x3 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.qacc.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x3 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.qacc.ld.xp  is p32_1_3=0x7 & p32_16_18=0x3 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.qacc.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x2f & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.s8.qacc.ldbc.incp  is p24_0_3=0x4 & p24_16_19=0x7 & p24_21_23=0x5 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.s8.qacc.ldbc.incp.qup  is p32_1_3=0x7 & p32_8_11=0x9 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.accx  is p24_0_7=0x84 & p24_13_13=0x0 & p24_15_23=0x14 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u16.accx.ld.ip  is p32_1_3=0x7 & p32_16_18=0x4 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.accx.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x4 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.accx.ld.xp  is p32_1_3=0x7 & p32_16_18=0x4 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.accx.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x30 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.qacc  is p24_0_7=0x84 & p24_13_13=0x1 & p24_15_23=0x14 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u16.qacc.ld.ip  is p32_1_3=0x7 & p32_16_18=0x5 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.qacc.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x5 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.qacc.ld.xp  is p32_1_3=0x7 & p32_16_18=0x5 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.qacc.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x31 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u16.qacc.ldbc.incp  is p24_0_3=0x4 & p24_16_19=0x7 & p24_21_23=0x6 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u16.qacc.ldbc.incp.qup  is p32_1_3=0x7 & p32_8_11=0xa & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.accx  is p24_0_7=0xc4 & p24_13_13=0x0 & p24_15_23=0x14 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u8.accx.ld.ip  is p32_1_3=0x7 & p32_16_18=0x6 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.accx.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x6 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.accx.ld.xp  is p32_1_3=0x7 & p32_16_18=0x6 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.accx.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x32 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.qacc  is p24_0_7=0xc4 & p24_13_13=0x1 & p24_15_23=0x14 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u8.qacc.ld.ip  is p32_1_3=0x7 & p32_16_18=0x7 & p32_20_22=0x0 & p32_28_31=0xf & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.qacc.ld.ip.qup  is p32_1_3=0x7 & p32_28_31=0x7 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.qacc.ld.xp  is p32_1_3=0x7 & p32_16_18=0x7 & p32_20_22=0x1 & p32_26_31=0x3c & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.qacc.ld.xp.qup  is p32_1_3=0x7 & p32_26_31=0x33 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vmulas.u8.qacc.ldbc.incp  is p24_0_3=0x4 & p24_16_19=0x7 & p24_21_23=0x7 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.vmulas.u8.qacc.ldbc.incp.qup  is p32_1_3=0x7 & p32_8_11=0xb & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vprelu.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14, a24_4_5_6_7 is p24_0_3=0x4 & p24_13_13=0x0 & p24_16_19=0xc & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 & a24_4_5_6_7 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 11:4, 16:4, a24_4_5_6_7);
++}
++:ee.vprelu.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14, a24_4_5_6_7 is p24_0_3=0x4 & p24_13_13=0x1 & p24_16_19=0xc & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 & a24_4_5_6_7 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 11:4, 8:4, a24_4_5_6_7);
++}
++:ee.vrelu.s16 q24_15_20_21, a24_8_9_10_11, a24_4_5_6_7 is p24_0_3=0x4 & p24_12_14=0x1 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_8_9_10_11 & a24_4_5_6_7 {
++    cp3Gate(); local coeff:16 = s3Broadcast(a24_8_9_10_11, 16:4); q24_15_20_21 = s3Lane(q24_15_20_21, coeff, 10:4, 16:4, a24_4_5_6_7);
++}
++:ee.vrelu.s8 q24_15_20_21, a24_8_9_10_11, a24_4_5_6_7 is p24_0_3=0x4 & p24_12_14=0x5 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_8_9_10_11 & a24_4_5_6_7 {
++    cp3Gate(); local coeff:16 = s3Broadcast(a24_8_9_10_11, 8:4); q24_15_20_21 = s3Lane(q24_15_20_21, coeff, 10:4, 8:4, a24_4_5_6_7);
++}
++:ee.vsl.32 q24_4_5_6, q24_15_20_21 is p24_0_3=0x4 & p24_7_14=0x7e & p24_16_19=0xd & p24_22_23=0x3 & q24_4_5_6 & q24_15_20_21 {
++    cp3Gate(); q24_4_5_6 = s3Lane(q24_15_20_21, q24_15_20_21, 8:4, 32:4, SAR);
++}
++:ee.vsmulas.s16.qacc q24_8_9_10, q24_11_12_14, k24_15_20_21_1 is p24_0_7=0xc4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_8_9_10 & q24_11_12_14 & k24_15_20_21_1 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 16:4, 1:4, k24_15_20_21_1:4);
++}
++:ee.vsmulas.s16.qacc.ld.incp q32_19_24_25, a32_4_5_6_7, q32_14_15_0, q32_23_12_13, k32_16_17_18_1 is p32_1_3=0x7 & p32_8_11=0xc & p32_20_22=0x7 & p32_26_31=0x38 & q32_19_24_25 & a32_4_5_6_7 & q32_14_15_0 & q32_23_12_13 & k32_16_17_18_1 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); s3Mac(q32_14_15_0, q32_23_12_13, 16:4, 1:4, k32_16_17_18_1:4); q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + 16;
++}
++:ee.vsmulas.s8.qacc q24_8_9_10, q24_11_12_14, k24_4_15_20_21_1 is p24_0_3=0x4 & p24_5_7=0x2 & p24_13_13=0x0 & p24_16_19=0xe & p24_22_23=0x2 & q24_8_9_10 & q24_11_12_14 & k24_4_15_20_21_1 {
++    cp3Gate(); s3Mac(q24_8_9_10, q24_11_12_14, 8:4, 1:4, k24_4_15_20_21_1:4);
++}
++:ee.vsmulas.s8.qacc.ld.incp q32_19_24_25, a32_4_5_6_7, q32_14_15_0, q32_23_12_13, k32_20_16_17_18_1 is p32_1_3=0x7 & p32_8_11=0xc & p32_21_22=0x1 & p32_26_31=0x38 & q32_19_24_25 & a32_4_5_6_7 & q32_14_15_0 & q32_23_12_13 & k32_20_16_17_18_1 {
++    cp3Gate(); local data:16 = *:16 (a32_4_5_6_7 & 0xfffffff0); s3Mac(q32_14_15_0, q32_23_12_13, 8:4, 1:4, k32_20_16_17_18_1:4); q32_19_24_25 = data; a32_4_5_6_7 = a32_4_5_6_7 + 16;
++}
++:ee.vsr.32 q24_4_5_6, q24_15_20_21 is p24_0_3=0x4 & p24_7_14=0x7f & p24_16_19=0xd & p24_22_23=0x3 & q24_4_5_6 & q24_15_20_21 {
++    cp3Gate(); q24_4_5_6 = s3Lane(q24_15_20_21, q24_15_20_21, 9:4, 32:4, SAR);
++}
++:ee.vst.128.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_16 is p24_0_3=0x4 & p24_16_19=0xa & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_16 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; *:16 ptr = q24_15_20_21; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_16;
++}
++:ee.vst.128.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x7 & p24_16_19=0xd & p24_22_23=0x2 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff0; *:16 ptr = q24_15_20_21; a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vst.h.64.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_16_19=0xb & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; *:8 ptr = q24_15_20_21(8); a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.vst.h.64.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x0 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; *:8 ptr = q24_15_20_21(8); a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vst.l.64.ip q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_12_13_14_22_8 is p24_0_3=0x4 & p24_16_19=0x4 & p24_23_23=0x1 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_12_13_14_22_8 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; *:8 ptr = q24_15_20_21:8; a24_4_5_6_7 = a24_4_5_6_7 + k24_8_9_10_11_12_13_14_22_8;
++}
++:ee.vst.l.64.xp q24_15_20_21, a24_4_5_6_7, a24_8_9_10_11 is p24_0_3=0x4 & p24_12_14=0x4 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & a24_8_9_10_11 {
++    cp3Gate(); local ptr:4 = a24_4_5_6_7 & 0xfffffff8; *:8 ptr = q24_15_20_21:8; a24_4_5_6_7 = a24_4_5_6_7 + a24_8_9_10_11;
++}
++:ee.vsubs.s16 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xd4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 1:4, 16:4, SAR);
++}
++:ee.vsubs.s16.ld.incp  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x4 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vsubs.s16.st.incp  is p32_1_3=0x7 & p32_8_11=0x1 & p32_19_19=0x1 & p32_24_31=0xe8 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vsubs.s32 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xe4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 1:4, 32:4, SAR);
++}
++:ee.vsubs.s32.ld.incp  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x5 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vsubs.s32.st.incp  is p32_1_3=0x7 & p32_8_11=0x2 & p32_19_19=0x1 & p32_24_31=0xe8 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vsubs.s8 q24_15_20_21, q24_8_9_10, q24_11_12_14 is p24_0_7=0xf4 & p24_13_13=0x1 & p24_16_19=0xe & p24_22_23=0x2 & q24_15_20_21 & q24_8_9_10 & q24_11_12_14 {
++    cp3Gate(); q24_15_20_21 = s3Lane(q24_8_9_10, q24_11_12_14, 1:4, 8:4, SAR);
++}
++:ee.vsubs.s8.ld.incp  is p32_1_3=0x7 & p32_8_11=0xd & p32_20_22=0x6 & p32_26_31=0x38 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vsubs.s8.st.incp  is p32_1_3=0x7 & p32_8_11=0x3 & p32_19_19=0x1 & p32_24_31=0xe8 & p32_0_31 {
++    cp3Gate(); s3PIEStop(p32_0_31:4);
++}
++:ee.vunzip.16 q24_12_13_14, q24_15_20_21 is p24_0_11=0x384 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 16:4, 1:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 16:4, 1:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.vunzip.32 q24_12_13_14, q24_15_20_21 is p24_0_11=0x394 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 32:4, 1:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 32:4, 1:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.vunzip.8 q24_12_13_14, q24_15_20_21 is p24_0_11=0x3a4 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 8:4, 1:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 8:4, 1:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.vzip.16 q24_12_13_14, q24_15_20_21 is p24_0_11=0x3b4 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 16:4, 0:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 16:4, 0:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.vzip.32 q24_12_13_14, q24_15_20_21 is p24_0_11=0x3c4 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 32:4, 0:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 32:4, 0:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.vzip.8 q24_12_13_14, q24_15_20_21 is p24_0_11=0x3d4 & p24_16_19=0xc & p24_22_23=0x3 & q24_12_13_14 & q24_15_20_21 {
++    cp3Gate(); local hi:16 = s3Zip(q24_12_13_14, q24_15_20_21, 8:4, 0:4, 1:4); q24_12_13_14 = s3Zip(q24_12_13_14, q24_15_20_21, 8:4, 0:4, 0:4); q24_15_20_21 = hi;
++}
++:ee.wr_mask_gpio_out  is p24_0_3=0x4 & p24_12_23=0x724 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.xorq  is p24_0_3=0x4 & p24_8_9=0x1 & p24_12_14=0x3 & p24_16_19=0xd & p24_22_23=0x3 & p24_0_23 {
++    cp3Gate(); s3PIEStop(p24_0_23:4);
++}
++:ee.zero.accx  is p24_0_23=0x250804 {
++    cp3Gate(); ACCX_0 = 0; ACCX_1 = 0;
++}
++:ee.zero.q q24_15_20_21 is p24_0_14=0x7fa4 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 {
++    cp3Gate(); q24_15_20_21 = 0;
++}
++:ee.zero.qacc  is p24_0_23=0x250844 {
++    cp3Gate(); QACC_H_0 = 0; QACC_H_1 = 0; QACC_H_2 = 0; QACC_H_3 = 0; QACC_H_4 = 0; QACC_L_0 = 0; QACC_L_1 = 0; QACC_L_2 = 0; QACC_L_3 = 0; QACC_L_4 = 0;
++}
++:ld.qr q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_16 is p24_0_3=0x4 & p24_12_14=0x2 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_16 {
++    cp3Gate(); local ptr:4 = (a24_4_5_6_7 + k24_8_9_10_11_16) & 0xfffffff0; q24_15_20_21 = *:16 ptr;
++}
++:st.qr q24_15_20_21, a24_4_5_6_7, k24_8_9_10_11_16 is p24_0_3=0x4 & p24_12_14=0x6 & p24_16_19=0xd & p24_22_23=0x3 & q24_15_20_21 & a24_4_5_6_7 & k24_8_9_10_11_16 {
++    cp3Gate(); local ptr:4 = (a24_4_5_6_7 + k24_8_9_10_11_16) & 0xfffffff0; *:16 ptr = q24_15_20_21;
++}
++:rur.accx_0 ar is op2=14 & op1=3 & ar & op_st=0 & op0=0 { cp3Gate(); ar = ACCX_0; }
++:wur.accx_0 at is op2=15 & op1=3 & at & srnum=0 & op0=0 { cp3Gate(); ACCX_0 = at; }
++:rur.accx_1 ar is op2=14 & op1=3 & ar & op_st=1 & op0=0 { cp3Gate(); ar = ACCX_1; }
++:wur.accx_1 at is op2=15 & op1=3 & at & srnum=1 & op0=0 { cp3Gate(); ACCX_1 = at & 255; }
++:rur.qacc_h_0 ar is op2=14 & op1=3 & ar & op_st=2 & op0=0 { cp3Gate(); ar = QACC_H_0; }
++:wur.qacc_h_0 at is op2=15 & op1=3 & at & srnum=2 & op0=0 { cp3Gate(); QACC_H_0 = at; }
++:rur.qacc_h_1 ar is op2=14 & op1=3 & ar & op_st=3 & op0=0 { cp3Gate(); ar = QACC_H_1; }
++:wur.qacc_h_1 at is op2=15 & op1=3 & at & srnum=3 & op0=0 { cp3Gate(); QACC_H_1 = at; }
++:rur.qacc_h_2 ar is op2=14 & op1=3 & ar & op_st=4 & op0=0 { cp3Gate(); ar = QACC_H_2; }
++:wur.qacc_h_2 at is op2=15 & op1=3 & at & srnum=4 & op0=0 { cp3Gate(); QACC_H_2 = at; }
++:rur.qacc_h_3 ar is op2=14 & op1=3 & ar & op_st=5 & op0=0 { cp3Gate(); ar = QACC_H_3; }
++:wur.qacc_h_3 at is op2=15 & op1=3 & at & srnum=5 & op0=0 { cp3Gate(); QACC_H_3 = at; }
++:rur.qacc_h_4 ar is op2=14 & op1=3 & ar & op_st=6 & op0=0 { cp3Gate(); ar = QACC_H_4; }
++:wur.qacc_h_4 at is op2=15 & op1=3 & at & srnum=6 & op0=0 { cp3Gate(); QACC_H_4 = at; }
++:rur.qacc_l_0 ar is op2=14 & op1=3 & ar & op_st=7 & op0=0 { cp3Gate(); ar = QACC_L_0; }
++:wur.qacc_l_0 at is op2=15 & op1=3 & at & srnum=7 & op0=0 { cp3Gate(); QACC_L_0 = at; }
++:rur.qacc_l_1 ar is op2=14 & op1=3 & ar & op_st=8 & op0=0 { cp3Gate(); ar = QACC_L_1; }
++:wur.qacc_l_1 at is op2=15 & op1=3 & at & srnum=8 & op0=0 { cp3Gate(); QACC_L_1 = at; }
++:rur.qacc_l_2 ar is op2=14 & op1=3 & ar & op_st=9 & op0=0 { cp3Gate(); ar = QACC_L_2; }
++:wur.qacc_l_2 at is op2=15 & op1=3 & at & srnum=9 & op0=0 { cp3Gate(); QACC_L_2 = at; }
++:rur.qacc_l_3 ar is op2=14 & op1=3 & ar & op_st=10 & op0=0 { cp3Gate(); ar = QACC_L_3; }
++:wur.qacc_l_3 at is op2=15 & op1=3 & at & srnum=10 & op0=0 { cp3Gate(); QACC_L_3 = at; }
++:rur.qacc_l_4 ar is op2=14 & op1=3 & ar & op_st=11 & op0=0 { cp3Gate(); ar = QACC_L_4; }
++:wur.qacc_l_4 at is op2=15 & op1=3 & at & srnum=11 & op0=0 { cp3Gate(); QACC_L_4 = at; }
++:rur.gpio_out ar is op2=14 & op1=3 & ar & op_st=12 & op0=0 & p24_0_23 { cp3Gate(); s3PIEStop(p24_0_23:4); }
++:wur.gpio_out at is op2=15 & op1=3 & at & srnum=12 & op0=0 & p24_0_23 { cp3Gate(); s3PIEStop(p24_0_23:4); }
++:rur.sar_byte ar is op2=14 & op1=3 & ar & op_st=13 & op0=0 { cp3Gate(); ar = SAR_BYTE; }
++:wur.sar_byte at is op2=15 & op1=3 & at & srnum=13 & op0=0 { cp3Gate(); SAR_BYTE = at & 15; }
++:rur.fft_bit_width ar is op2=14 & op1=3 & ar & op_st=14 & op0=0 { cp3Gate(); ar = FFT_BIT_WIDTH; }
++:wur.fft_bit_width at is op2=15 & op1=3 & at & srnum=14 & op0=0 { cp3Gate(); FFT_BIT_WIDTH = at & 15; }
++:rur.ua_state_0 ar is op2=14 & op1=3 & ar & op_st=15 & op0=0 { cp3Gate(); ar = UA_STATE_0; }
++:wur.ua_state_0 at is op2=15 & op1=3 & at & srnum=15 & op0=0 { cp3Gate(); UA_STATE_0 = at; }
++:rur.ua_state_1 ar is op2=14 & op1=3 & ar & op_st=16 & op0=0 { cp3Gate(); ar = UA_STATE_1; }
++:wur.ua_state_1 at is op2=15 & op1=3 & at & srnum=16 & op0=0 { cp3Gate(); UA_STATE_1 = at; }
++:rur.ua_state_2 ar is op2=14 & op1=3 & ar & op_st=17 & op0=0 { cp3Gate(); ar = UA_STATE_2; }
++:wur.ua_state_2 at is op2=15 & op1=3 & at & srnum=17 & op0=0 { cp3Gate(); UA_STATE_2 = at; }
++:rur.ua_state_3 ar is op2=14 & op1=3 & ar & op_st=18 & op0=0 { cp3Gate(); ar = UA_STATE_3; }
++:wur.ua_state_3 at is op2=15 & op1=3 & at & srnum=18 & op0=0 { cp3Gate(); UA_STATE_3 = at; }
++@else
+ 
+ # FLIX (Flexible Length Instruction eXtension) is a Xtensa processor extension
+ # that allows for variable-length, multi-op instructions with support from 4
+@@ -7,4 +714,5 @@
+ # Care probably needs to be taken here with BE support if any FLIX instructions are ever defined
+ :FLIX flix_i20 is op0=0xe & flix_i20 {
+ 	flix();
+-}
+\ No newline at end of file
++}
++@endif

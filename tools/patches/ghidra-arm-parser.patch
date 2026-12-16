@@ -1,0 +1,119 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
+@@ -1365,7 +1365,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 1;
+ 	ptr1 = ptr1 + 1;
+-	if count == 16 goto <loop_end>;
++	if (count == 16) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1382,7 +1382,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 2;
+ 	ptr1 = ptr1 + 2;
+-	if count == 8 goto <loop_end>;
++	if (count == 8) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1399,7 +1399,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 4;
+ 	ptr1 = ptr1 + 4;
+-	if count == 4 goto <loop_end>;
++	if (count == 4) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1434,7 +1434,7 @@
+ 	ptr1 = ptr1 + 1;
+ 	ptr2 = ptr2 + 1;
+ 	ptr3 = ptr3 + 1;
+-	if count == 16 goto <loop_end>;
++	if (count == 16) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1459,7 +1459,7 @@
+ 	ptr1 = ptr1 + 2;
+ 	ptr2 = ptr2 + 2;
+ 	ptr3 = ptr3 + 2;
+-	if count == 8 goto <loop_end>;
++	if (count == 8) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1484,7 +1484,7 @@
+ 	ptr1 = ptr1 + 4;
+ 	ptr2 = ptr2 + 4;
+ 	ptr3 = ptr3 + 4;
+-	if count == 4 goto <loop_end>;
++	if (count == 4) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -1526,7 +1526,7 @@
+ :vldr "fpcxt_ns", vldrRnc is $(TMODE_E) & thv_c2527=6 & thv_c2020=1 & thv_c1212=0 & thv_c0711=0x1f & vldrRnc & thv_c2222=1 & thv_c1315=6 {
+ 	local result:4 = *:4 vldrRnc;
+ 	fpActive:1 = fpActiveCheck();
+-	if fpActive == 0 goto <end>;
++	if (fpActive == 0) goto <end>;
+ 	fpscr = zext(result[0,28]);
+ <end>
+ }
+@@ -2767,7 +2767,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 1;
+ 	ptr1 = ptr1 + 1;
+-	if count == 16 goto <loop_end>;
++	if (count == 16) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -2784,7 +2784,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 2;
+ 	ptr1 = ptr1 + 2;
+-	if count == 8 goto <loop_end>;
++	if (count == 8) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -2801,7 +2801,7 @@
+ 	count = count + 1;
+ 	ptr0 = ptr0 + 4;
+ 	ptr1 = ptr1 + 4;
+-	if count == 4 goto <loop_end>;
++	if (count == 4) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -2833,7 +2833,7 @@
+ 	ptr1 = ptr1 + 1;
+ 	ptr2 = ptr2 + 1;
+ 	ptr3 = ptr3 + 1;
+-	if count == 16 goto <loop_end>;
++	if (count == 16) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -2858,7 +2858,7 @@
+ 	ptr1 = ptr1 + 2;
+ 	ptr2 = ptr2 + 2;
+ 	ptr3 = ptr3 + 2;
+-	if count == 8 goto <loop_end>;
++	if (count == 8) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }
+@@ -2883,7 +2883,7 @@
+ 	ptr1 = ptr1 + 4;
+ 	ptr2 = ptr2 + 4;
+ 	ptr3 = ptr3 + 4;
+-	if count == 4 goto <loop_end>;
++	if (count == 4) goto <loop_end>;
+ 	goto <loop>;
+ <loop_end>
+ }

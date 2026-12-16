@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "lcd1602",
+      "firmware": "lcd1602.elf",
+      "case": "lcd1602.case.json",
+      "circuit": "lcd1602.normal.json",
+      "parts": ["lcd1602.part.wasm"]
+    },
+    {
+      "id": "lcd1602-open",
+      "firmware": "lcd1602.elf",
+      "case": "lcd1602.case.json",
+      "circuit": "lcd1602.open.json",
+      "parts": ["lcd1602.part.wasm"]
+    },
+    {
+      "id": "ssd1306",
+      "firmware": "ssd1306.elf",
+      "case": "ssd1306.case.json",
+      "circuit": "ssd1306.normal.json",
+      "parts": ["ssd1306.part.wasm"]
+    },
+    {
+      "id": "ssd1306-open",
+      "firmware": "ssd1306.elf",
+      "case": "ssd1306.case.json",
+      "circuit": "ssd1306.open.json",
+      "parts": ["ssd1306.part.wasm"]
+    },
+    {
+      "id": "w25q128",
+      "firmware": "w25q128.elf",
+      "case": "w25q128.case.json",
+      "circuit": "w25q128.normal.json",
+      "parts": ["w25q128.part.wasm"]
+    },
+    {
+      "id": "w25q128-open",
+      "firmware": "w25q128.elf",
+      "case": "w25q128.case.json",
+      "circuit": "w25q128.open.json",
+      "parts": ["w25q128.part.wasm"]
+    },
+    {
+      "id": "bme280",
+      "firmware": "bme280.elf",
+      "case": "bme280.case.json",
+      "circuit": "bme280.normal.json",
+      "parts": ["bme280.part.wasm"]
+    },
+    {
+      "id": "bme280-open",
+      "firmware": "bme280.elf",
+      "case": "bme280.case.json",
+      "circuit": "bme280.open.json",
+      "parts": ["bme280.part.wasm"]
+    },
+    {
+      "id": "ds3231",
+      "firmware": "ds3231.elf",
+      "case": "ds3231.case.json",
+      "circuit": "ds3231.normal.json",
+      "parts": ["ds3231.part.wasm"]
+    },
+    {
+      "id": "ds3231-open",
+      "firmware": "ds3231.elf",
+      "case": "ds3231.case.json",
+      "circuit": "ds3231.open.json",
+      "parts": ["ds3231.part.wasm"]
+    }
+  ]
+}

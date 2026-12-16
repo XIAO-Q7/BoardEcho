@@ -1,0 +1,114 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -43,4 +43,5 @@
+   op13=(13,15)
+   op0=(0,15)
++  dbmask=(0,15)
+   sop0407=(4,7)
+   sop0507=(5,7)
+@@ -955,6 +956,6 @@
+ pclbrace:{ldlist,pc}	is ldlist & pc			{ build ldlist; pc = *mult_addr; mult_addr = mult_addr + 4; }
+ pclbrace:{pc}	is thc0007=0 & pc					{ pc = *mult_addr; mult_addr = mult_addr + 4; }
+-pcpbrace:{pshlist,lr}	is pshlist & lr			{ mult_addr = mult_addr - 4; *mult_addr = lr; build pshlist; }
+-pcpbrace:{lr}	is thc0007=0 & lr					{ mult_addr = mult_addr - 4; *mult_addr = lr; }
++pcpbrace:{strlist,lr} is strlist & lr { build strlist; *mult_addr = lr; }
++pcpbrace:{lr} is thc0007=0 & lr { *mult_addr = lr; }
+ 
+ @if defined(VERSION_6T2) || defined(VERSION_7)
+@@ -3341,35 +3342,36 @@
+ {
+    build ItCond;
+-   sp=sp-4;
+-   *sp = Rt1215;
++   local base:4 = sp - 4;
++   *:4 base = Rt1215;
++   sp = base;
+ }
+ 
+ @endif # VERSION_6T2 || VERSION_7
+ 
+-:push^ItCond	psbrace			is TMode=1 & ItCond & op9=0x5a & R=0 & psbrace
+-{
+-  build ItCond;
+-#	mult_addr = sp & 0xfffffffc;
+-  mult_addr = sp;
+-  build psbrace;
+-  sp = mult_addr;
+-}
+-
+-:push^ItCond	pcpbrace		is TMode=1 & ItCond & op9=0x5a & R=1 & pcpbrace
+-{
+-  build ItCond;
+-#	mult_addr = sp & 0xfffffffc;
+-  mult_addr = sp;
+-  build pcpbrace;
+-  sp = mult_addr;
+-}
+-
+-:push^ItCond    thstrlist_dec       is TMode=1 & ItCond & op0=0xe92d; thstrlist_dec
+-{
+-    build ItCond; 
+-#	mult_addr = sp & 0xfffffffc;
+-    mult_addr = sp-4;
+-	build thstrlist_dec;
+-	sp = mult_addr+4;
++:push^ItCond	stbrace			is TMode=1 & ItCond & op9=0x5a & R=0 & stbrace & thc0007
++{
++   build ItCond;
++   local base:4 = sp - 4 * popcount(thc0007:4);
++   mult_addr = base;
++   build stbrace;
++   sp = base;
++}
++
++:push^ItCond	pcpbrace		is TMode=1 & ItCond & op9=0x5a & R=1 & pcpbrace & thc0007
++{
++   build ItCond;
++   local base:4 = sp - 4 * popcount(thc0007:4) - 4;
++   mult_addr = base;
++   build pcpbrace;
++   sp = base;
++}
++
++:push^ItCond    thstrlist_inc       is TMode=1 & ItCond & op0=0xe92d; thstrlist_inc & dbmask
++{
++   build ItCond;
++   local base:4 = sp - 4 * popcount(dbmask:4);
++   mult_addr = base;
++   build thstrlist_inc;
++   sp = base;
+ }
+ 
+@@ -4433,17 +4435,19 @@
+ }
+ 
+-:stmdb^ItCond   Rn0003!,thstrlist_dec           is TMode=1 & ItCond & op4=0xe92 & Rn0003; thc1515=0 & thc1313=0 & thstrlist_dec
+-{
+-   build ItCond;
+-   mult_addr = Rn0003-4;
+-   build thstrlist_dec;
+-   Rn0003 = mult_addr + 4;
+-}
+-
+-:stmdb^ItCond   Rn0003,thstrlist_dec           is TMode=1 & ItCond & op4=0xe90 & Rn0003; thc1515=0 & thc1313=0 & thstrlist_dec
+-{
+-   build ItCond;
+-   mult_addr = Rn0003-4;
+-   build thstrlist_dec;
++:stmdb^ItCond   Rn0003!,thstrlist_inc           is TMode=1 & ItCond & op4=0xe92 & Rn0003; thc1515=0 & thc1313=0 & thstrlist_inc & dbmask
++{
++   build ItCond;
++   local base:4 = Rn0003 - 4 * popcount(dbmask:4);
++   mult_addr = base;
++   build thstrlist_inc;
++   Rn0003 = base;
++}
++
++:stmdb^ItCond   Rn0003,thstrlist_inc           is TMode=1 & ItCond & op4=0xe90 & Rn0003; thc1515=0 & thc1313=0 & thstrlist_inc & dbmask
++{
++   build ItCond;
++   local base:4 = Rn0003 - 4 * popcount(dbmask:4);
++   mult_addr = base;
++   build thstrlist_inc;
+ }
+ 

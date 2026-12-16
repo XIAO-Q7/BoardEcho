@@ -1,0 +1,13 @@
+--- a/sleigh/sleigh-runtime/src/const_eval.rs
++++ b/sleigh/sleigh-runtime/src/const_eval.rs
+@@ -25,8 +25,8 @@
+             if b >= size as u64 * 8 {
+                 return Some(0);
+             }
+-            let a = pcode::sxt64(a, size as u64 * 8);
+-            Some((a >> b) & pcode::mask(size as u64 * 8))
++            let mask = pcode::mask(size as u64 * 8);
++            Some((a & mask) >> b)
+         }
+         (pcode::Op::IntLeft, [pcode::Value::Const(a, size), pcode::Value::Const(b, _)]) => {
+             if b >= size as u64 * 8 {

@@ -1,0 +1,4 @@
+[workspace]
+members = ["crates/sim-probe", "crates/boardecho-runtime"]
+exclude = ["tools/icicle-emu"]
+resolver = "2"

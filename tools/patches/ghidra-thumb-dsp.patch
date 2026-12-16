@@ -1,0 +1,310 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -274,8 +274,15 @@
+ }
+ 
+ macro readAPSR_nzcvq(r) {
+-# TODO: GE bits have not been included
+-	r = zext( (NG<<4) | (ZR<<3) | (CY<<2) | (OV<<1) | (Q) ) << 27;
++	r = (zext( (NG<<4) | (ZR<<3) | (CY<<2) | (OV<<1) | (Q) ) << 27)
++	  | (zext(GE4) << 19) | (zext(GE3) << 18) | (zext(GE2) << 17) | (zext(GE1) << 16);
++}
++
++macro writeAPSR_g(r) {
++  GE1 = ((r >> 16) & 1) != 0;
++  GE2 = ((r >> 17) & 1) != 0;
++  GE3 = ((r >> 18) & 1) != 0;
++  GE4 = ((r >> 19) & 1) != 0;
+ }
+ 
+ macro writeAPSR_nzcvq(r) {
+@@ -2937,8 +2944,7 @@
+ msrepsr: 		is Rn0003; thc0101=0 { }
+ msrapsr: 		is Rn0003; thc0202=1 { }
+ msrapsr: "a"	is Rn0003; thc0202=0 {
+-	cpsr = cpsr | (Rn0003 & 0xf8000000);
+-	writeAPSR_nzcvq(cpsr);
++	writeAPSR_nzcvq(Rn0003);
+ }
+ 
+ msrpsr: msripsr^msrepsr^msrapsr^"psr"	is	msripsr & msrepsr & msrapsr	{
+@@ -3046,8 +3052,12 @@
+ {
+   build ItCond;
+   build thcpsrmask;
+-  cpsr = (cpsr& ~thcpsrmask) | (Rn0003 & thcpsrmask);
+-  writeAPSR_nzcvq(cpsr);
++  local cur:4 = 0;
++  readAPSR_nzcvq(cur);
++  cur = (cur & ~thcpsrmask) | (Rn0003 & thcpsrmask);
++  writeAPSR_nzcvq(cur);
++  writeAPSR_g(cur);
++  cpsr = cur;
+ }
+ 
+ thspsrmask: spsr^thpsrmask	is thpsrmask & spsr { export thpsrmask; }
+@@ -3362,10 +3372,9 @@
+ :qadd^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfa8 & Rn0003; op12=0xf & Rd0811 & thc0407=0x8 & Rm0003
+ {
+   build ItCond;
+-  local sum1 = Rm0003 + Rn0003;
+-  sum1 = SignedSaturate(sum1,32:2);
+-  Q = SignedDoesSaturate(sum1,32:2);
+-  Rd0811 = sum1;
++  local qa:8 = sext(Rm0003) + sext(Rn0003);
++  Q = Q | SignedDoesSaturate(qa,32:2);
++  Rd0811 = SignedSaturate(qa,32:2);
+ }
+ 
+ @endif # VERSION_5E
+@@ -3377,12 +3386,12 @@
+   build ItCond;
+   local lRn = Rn0003 & 0xffff;
+   local lRm = Rm0003 & 0xffff;
+-  local uRn = (Rn0003) & 0xffff;
++  local uRn = (Rn0003 >> 16) & 0xffff;
+   local uRm = (Rm0003 >> 16) & 0xffff;
+-  sum1:2 = lRn:2 + lRm:2;
+-  sum1 = SignedSaturate(sum1,16:2);
+-  sum2:2 = uRn:2 + uRm:2;
+-  sum2 = SignedSaturate(sum2,16:2);
++  sum1_w:4 = sext(lRn:2) + sext(lRm:2);
++  sum1:2 = SignedSaturate(sum1_w,16:2);
++  sum2_w:4 = sext(uRn:2) + sext(uRm:2);
++  sum2:2 = SignedSaturate(sum2_w,16:2);
+   Rd0811 = (zext(sum2) << 16) | zext(sum1);
+ }
+ 
+@@ -3397,14 +3406,14 @@
+   local rm3 = (Rm0003 >> 16) & 0xff;
+   local rn4 = (Rn0003 >> 24) & 0xff;
+   local rm4 = (Rm0003 >> 24) & 0xff;
+-  sum1:1 = rn1:1 + rm1:1;
+-  sum1 = SignedSaturate(sum1,8:2);
+-  sum2:1 = rn2:1 + rm2:1;
+-  sum2 = SignedSaturate(sum2,8:2);
+-  sum3:1 = rn3:1 + rm3:1;
+-  sum3 = SignedSaturate(sum3,8:2);
+-  sum4:1 = rn4:1 + rm4:1;
+-  sum4 = SignedSaturate(sum4,8:2);
++  sum1_w:4 = sext(rn1:1) + sext(rm1:1);
++  sum1:1 = SignedSaturate(sum1_w,8:2);
++  sum2_w:4 = sext(rn2:1) + sext(rm2:1);
++  sum2:1 = SignedSaturate(sum2_w,8:2);
++  sum3_w:4 = sext(rn3:1) + sext(rm3:1);
++  sum3:1 = SignedSaturate(sum3_w,8:2);
++  sum4_w:4 = sext(rn4:1) + sext(rm4:1);
++  sum4:1 = SignedSaturate(sum4_w,8:2);
+   Rd0811 = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
+ }
+ 
+@@ -3416,10 +3425,10 @@
+   local lRm = Rm0003 & 0xffff;
+   local uRn = (Rn0003 >> 16) & 0xffff;
+   local uRm = (Rm0003 >> 16) & 0xffff;
+-  sum1:2 = lRn:2 - lRm:2;
+-  sum1 = SignedSaturate(sum1,16:2);
+-  sum2:2 = uRn:2 + uRm:2;
+-  sum2 = SignedSaturate(sum2,16:2);
++  sum1_w:4 = sext(lRn:2) - sext(uRm:2);
++  sum1:2 = SignedSaturate(sum1_w,16:2);
++  sum2_w:4 = sext(uRn:2) + sext(lRm:2);
++  sum2:2 = SignedSaturate(sum2_w,16:2);
+   Rd0811 = (zext(sum2) << 16) | zext(sum1);
+ }
+ 
+@@ -3430,25 +3439,23 @@
+ :qdadd^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfa8 & Rn0003; op12=0xf & Rd0811 & thc0407=0x9 & Rm0003
+ {
+   build ItCond;
+-  tmp:4 = Rn0003 * 2;
+-  tmp = SignedSaturate(tmp,32:2);
+-  Q = SignedDoesSaturate(tmp,32:2);
+-  tmp = tmp + Rm0003;
+-  tmp = SignedSaturate(tmp,32:2);
+-  Q = Q | SignedDoesSaturate(tmp,32:2);
+-  Rd0811 = tmp;
++  local qd:8 = sext(Rn0003) * 2;
++  Q = Q | SignedDoesSaturate(qd,32:2);
++  local qd32:4 = SignedSaturate(qd,32:2);
++  local qa:8 = sext(Rm0003) + sext(qd32);
++  Q = Q | SignedDoesSaturate(qa,32:2);
++  Rd0811 = SignedSaturate(qa,32:2);
+ }
+ 
+ :qdsub^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfa8 & Rn0003; op12=0xf & Rd0811 & thc0407=0xb & Rm0003
+ {
+   build ItCond;
+-  tmp:4 = Rn0003 * 2;
+-  tmp = SignedSaturate(tmp);
+-  Q = SignedDoesSaturate(tmp,32:2);
+-  tmp = Rm0003 - tmp;
+-  tmp = SignedSaturate(tmp,32:2);
+-  Q = Q | SignedDoesSaturate(tmp,32:2);
+-  Rd0811 = tmp;
++  local qd:8 = sext(Rn0003) * 2;
++  Q = Q | SignedDoesSaturate(qd,32:2);
++  local qd32:4 = SignedSaturate(qd,32:2);
++  local qa:8 = sext(Rm0003) - sext(qd32);
++  Q = Q | SignedDoesSaturate(qa,32:2);
++  Rd0811 = SignedSaturate(qa,32:2);
+ }
+ 
+ @endif # VERSION_5E
+@@ -3463,10 +3470,10 @@
+   local lRm = Rm0003 & 0xffff;
+   local uRn = (Rn0003 >> 16) & 0xffff;
+   local uRm = (Rm0003 >> 16) & 0xffff;
+-  sum1:2 = lRn:2 + lRm:2;
+-  sum1 = SignedSaturate(sum1,16:2);
+-  sum2:2 = uRn:2 - uRm:2;
+-  sum2 = SignedSaturate(sum2,16:2);
++  sum1_w:4 = sext(lRn:2) + sext(uRm:2);
++  sum1:2 = SignedSaturate(sum1_w,16:2);
++  sum2_w:4 = sext(uRn:2) - sext(lRm:2);
++  sum2:2 = SignedSaturate(sum2_w,16:2);
+   Rd0811 = (zext(sum2) << 16) | zext(sum1);
+ }
+ 
+@@ -3477,10 +3484,9 @@
+ :qsub^ItCond   Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfa8 & Rn0003; op12=0xf & Rd0811 & thc0407=0xa & Rm0003
+ {
+   build ItCond;
+-  tmp:4 = Rm0003 - Rn0003;
+-  tmp = SignedSaturate(tmp,32:2);
+-  Q = SignedDoesSaturate(tmp,32:2);
+-  Rd0811 = tmp;
++  local qa:8 = sext(Rm0003) - sext(Rn0003);
++  Q = Q | SignedDoesSaturate(qa,32:2);
++  Rd0811 = SignedSaturate(qa,32:2);
+ }
+ 
+ @endif # VERSION_5E
+@@ -3494,10 +3500,10 @@
+   local lRm = Rm0003 & 0xffff;
+   local uRn = (Rn0003 >> 16) & 0xffff;
+   local uRm = (Rm0003 >> 16) & 0xffff;
+-  sum1:2 = lRn:2 - lRm:2;
+-  sum1 = SignedSaturate(sum1,16:2);
+-  sum2:2 = uRn:2 - uRm:2;
+-  sum2 = SignedSaturate(sum2,16:2);
++  sum1_w:4 = sext(lRn:2) - sext(lRm:2);
++  sum1:2 = SignedSaturate(sum1_w,16:2);
++  sum2_w:4 = sext(uRn:2) - sext(uRm:2);
++  sum2:2 = SignedSaturate(sum2_w,16:2);
+   Rd0811 = (zext(sum2) << 16) | zext(sum1);
+ }
+ 
+@@ -3512,14 +3518,14 @@
+   local rm3 = (Rm0003 >> 16) & 0xff;
+   local rn4 = (Rn0003 >> 24) & 0xff;
+   local rm4 = (Rm0003 >> 24) & 0xff;
+-  sum1:1 = rn1:1 - rm1:1;
+-  sum1 = SignedSaturate(sum1,8:2);
+-  sum2:1 = rn2:1 - rm2:1;
+-  sum2 = SignedSaturate(sum2,8:2);
+-  sum3:1 = rn3:1 - rm3:1;
+-  sum3 = SignedSaturate(sum3,8:2);
+-  sum4:1 = rn4:1 - rm4:1;
+-  sum4 = SignedSaturate(sum4,8:2);
++  sum1_w:4 = sext(rn1:1) - sext(rm1:1);
++  sum1:1 = SignedSaturate(sum1_w,8:2);
++  sum2_w:4 = sext(rn2:1) - sext(rm2:1);
++  sum2:1 = SignedSaturate(sum2_w,8:2);
++  sum3_w:4 = sext(rn3:1) - sext(rm3:1);
++  sum3:1 = SignedSaturate(sum3_w,8:2);
++  sum4_w:4 = sext(rn4:1) - sext(rm4:1);
++  sum4:1 = SignedSaturate(sum4_w,8:2);
+   Rd0811 = (zext(sum4) << 24) | (zext(sum3) << 16) | (zext(sum2) << 8) | zext(sum1);
+ }
+ 
+@@ -4022,11 +4028,10 @@
+ :smlaw^thYBIT^ItCond   Rd0811,Rn0003,Rm0003,Ra1215  is TMode=1 & ItCond & op4=0xfb3 & Rn0003; Ra1215 & Rd0811 & thc0507=0 & thYBIT & Rm0003
+ {
+ 	build ItCond;
+-	local tmp:6 = (sext(Rn0003) * sext(thYBIT));
+-	local addend:6 = sext(Ra1215) << 16;
+-	Q = scarry(tmp,addend) || Q; #this instruction never clears the Q flag
+-	tmp = tmp + addend;
+-	Rd0811 = tmp(2);
++	local tmp:8 = (sext(Rn0003) * sext(thYBIT)) + (sext(Ra1215) << 16);
++	local res:8 = tmp s>> 16;
++	Q = Q || (res != sext(res:4));  # Q is sticky
++	Rd0811 = res:4;
+ }
+ 
+ :smlsd^thdXbot^ItCond   Rd0811,Rn0003,Rm0003,Ra1215  is TMode=1 & ItCond & op4=0xfb4 & Rn0003; Ra1215 & Rd0811 & thc0507=0 & thdXbot & thdXtop & Rm0003
+@@ -4244,8 +4249,8 @@
+ {
+         # Shift bit is 0
+         tmpRn:4 = part2Rd0003 << thLsbImm;
+-        tmp:4 = SignedSaturate(tmpRn, thMsbImm);
+-        Q = SignedDoesSaturate(tmpRn, thMsbImm);
++        tmp:4 = SignedSaturate(tmpRn, thMsbImm + 1);
++        Q = Q | SignedDoesSaturate(tmpRn, thMsbImm + 1);
+         Rt0811 = tmp;
+ }
+ 
+@@ -4255,8 +4260,8 @@
+ {
+         # Shift bit is 1
+         tmpRn:4 = part2Rd0003 s>> thLsbImm;
+-        tmp:4 = SignedSaturate(tmpRn, thMsbImm);
+-        Q = SignedDoesSaturate(tmpRn, thMsbImm);
++        tmp:4 = SignedSaturate(tmpRn, thMsbImm + 1);
++        Q = Q | SignedDoesSaturate(tmpRn, thMsbImm + 1);
+         Rt0811 = tmp;
+ }
+ 
+@@ -4264,9 +4269,13 @@
+         TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xc & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003;
+         op12=0x0 & Rt0811 & thc0407=0x0 & Immed4
+ {
+-        tmp:4 = SignedSaturate(part2Rd0003, Immed4);
+-        Q = SignedDoesSaturate(part2Rd0003, Immed4);
+-        Rt0811 = tmp;
++        local lo:4 = sext(part2Rd0003[0,16]);
++        local hi:4 = sext(part2Rd0003[16,16]);
++        local nb:2 = (Immed4:2 + 1);
++        local rlo:4 = SignedSaturate(lo, nb);
++        local rhi:4 = SignedSaturate(hi, nb);
++        Q = Q | SignedDoesSaturate(lo, nb) | SignedDoesSaturate(hi, nb);
++        Rt0811 = (rhi << 16) | (rlo & 0xffff);
+ }
+ 
+ :ssax^ItCond    Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfae & Rn0003; op12=0xf & Rd0811 & thc0407=0x0 & Rm0003
+@@ -5208,7 +5217,7 @@
+         # Shift bit is 0
+ 	tmpRn:4 = part2Rd0003 << thLsbImm;
+         tmp:4 = UnsignedSaturate(tmpRn, thMsbImm);
+-        Q = UnsignedDoesSaturate(tmpRn, thMsbImm);
++        Q = Q | UnsignedDoesSaturate(tmpRn, thMsbImm);
+         Rt0811 = tmp;
+ }
+ 
+@@ -5219,7 +5228,7 @@
+         # Shift bit is 1
+         tmpRn:4 = part2Rd0003 s>> thLsbImm;
+         tmp:4 = UnsignedSaturate(tmpRn, thMsbImm);
+-        Q = UnsignedDoesSaturate(tmpRn, thMsbImm);
++        Q = Q | UnsignedDoesSaturate(tmpRn, thMsbImm);
+         Rt0811 = tmp;
+ }
+ 
+@@ -5227,9 +5236,13 @@
+         TMode=1 & part2op=0x1e & part2S=0x0 & part2cond=0xe & part2c0505=0x1 & part2c0404=0x0 & part2Rd0003 ;
+         op12=0x0 & Rt0811 & thc0407=0x0 & Immed4
+ {
+-        tmp:4 = UnsignedSaturate(part2Rd0003, Immed4);
+-        Q = UnsignedDoesSaturate(part2Rd0003, Immed4);
+-        Rt0811 = tmp;
++        local lo:4 = sext(part2Rd0003[0,16]);
++        local hi:4 = sext(part2Rd0003[16,16]);
++        local nb:2 = Immed4:2;
++        local rlo:4 = UnsignedSaturate(lo, nb);
++        local rhi:4 = UnsignedSaturate(hi, nb);
++        Q = Q | UnsignedDoesSaturate(lo, nb) | UnsignedDoesSaturate(hi, nb);
++        Rt0811 = (rhi << 16) | (rlo & 0xffff);
+ }
+ 
+ :usax^ItCond       Rd0811,Rn0003,Rm0003    is TMode=1 & ItCond & op4=0xfae & Rn0003; op12=0xf & Rd0811 & thc0407=0x4 & Rm0003

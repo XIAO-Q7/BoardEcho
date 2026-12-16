@@ -1,0 +1,43 @@
+{
+  "target": "stm32f429zi",
+  "board": {
+    "parts": [
+      {
+        "id": "sw1",
+        "type": "switch",
+        "params": {
+          "initial": false
+        }
+      },
+      {
+        "id": "bus_drv",
+        "type": "switch",
+        "params": {
+          "initial": true
+        }
+      },
+      {
+        "id": "aux",
+        "type": "led",
+        "params": {
+          "color": "orange"
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpiod.0", "sw1.OUT"], "pull": "down" },
+      { "pins": ["gpiod.4", "bus_drv.OUT"] },
+      { "pins": ["gpiod.1", "aux.IN"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "sw1": { "x": 360, "y": 0 },
+    "bus_drv": { "x": 360, "y": 110 },
+    "aux": { "x": 360, "y": 220 },
+    "ld1": { "x": 590, "y": 0 },
+    "ld2": { "x": 590, "y": 95 },
+    "ld3": { "x": 590, "y": 190 },
+    "b1": { "x": -290, "y": 240 }
+  }
+}

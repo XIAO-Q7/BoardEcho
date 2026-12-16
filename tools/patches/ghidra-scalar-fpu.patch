@@ -1,0 +1,1565 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMneon.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMneon.sinc
+@@ -7,6 +7,19 @@
+ 
+ # The RM field is bits 22 and 23 of FPSCR
+ @define FPSCR_RMODE "fpscr[22,2]"
++
++# ---- SimulationSystem: exact Arm FP semantics (Berkeley SoftFloat in the runtime) ----
++define pcodeop SimFPAdd;
++define pcodeop SimFPSub;
++define pcodeop SimFPMul;
++define pcodeop SimFPDiv;
++define pcodeop SimFPSqrt;
++define pcodeop SimFPMulAdd;
++define pcodeop SimFPCompare;
++define pcodeop SimFPConvert;
++define pcodeop SimFPStatus;
++define pcodeop SimFPI2F;
++
+ 
+ @define TMODE_E "TMode=1 & thv_c2831=14"   # check for neon instructions in thumb mode
+ @define TMODE_F "TMode=1 & thv_c2831=15"
+@@ -1041,7 +1054,7 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	Sd = abs(Sm);
++	Sd = Sm & 0x7fffffff:4;
+ }
+ 
+ :vabs^COND^".f64" Dd,Dm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x30 &     c0611=0x2f &     c0404=0 ) |
+@@ -1050,7 +1063,7 @@
+ 	build COND;
+ 	build Dd;
+ 	build Dm;
+-	Dd = abs(Dm);
++	Dd = Dm & 0x7fffffffffffffff:8;
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -1211,7 +1224,9 @@
+ 	build Sd;
+ 	build Sm;
+ 	build Sn;
+-	Sd = Sn f+ Sm;
++	local fpr_1:8 = SimFPAdd(Sn,Sm);
++	Sd = fpr_1:4;
++	fpscr = fpscr | fpr_1(4);
+ }
+ 
+ :vadd^COND^".f64" Dd,Dn,Dm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=3 &     c0811=11 &     c0606=0 &     c0404=0) |
+@@ -1221,7 +1236,8 @@
+ 	build Dd;
+ 	build Dm;
+ 	build Dn;
+-	Dd = Dn f+ Dm;
++	Dd = SimFPAdd(Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -1617,18 +1633,14 @@
+ 
+ # set float register flags correctly for comparison
+ macro FloatVectorCompare(op1,op2,nanx) {
+-	local tNG = op1 f< op2;
+-	local tZR = op1 f== op2;	
+-	local tCY = op2 f<= op1;
+-	tOV:1 = nan(op1) | nan(op2);  # this is really a comparison with NAN and may also raise an exception when NAN
+-	
+-	fpscr = (fpscr & 0x0fffffff) | (zext(tNG) << 31) | (zext(tZR) << 30) | (zext(tCY) << 29) | (zext(tOV) << 28);
++	local fpcmp:4 = SimFPCompare(op1,op2,nanx);  # NZCV<<28 | cumulative flags
++	fpscr = (fpscr & 0x0fffffff) | fpcmp;
+ }
+ 
+ @if defined(VFPv2) || defined(VFPv3)
+ 
+-nanx: "e"	is c0707=1	{ export 1:1; }
+-nanx: 		is c0707=0	{ export 0:1; }
++nanx: "e"	is (TMode=0 & c0707=1) | (TMode=1 & thv_c0707=1)	{ export 1:1; }
++nanx: 		is (TMode=0 & c0707=0) | (TMode=1 & thv_c0707=0)	{ export 0:1; }
+ 
+ :vcmp^nanx^COND^".f16" Sd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d & c2021=3 & c1619=4 & c0811=0b1001 & c0606=1 & c0404=0) |
+ 	                             ( $(TMODE_E) & thv_c2327=0x1d & thv_c2021=3 & thv_c1619=4 & thv_c0811=0b1001 & thv_c0606=1 & thv_c0404=0) ) & COND & Sd & nanx & Sm
+@@ -1744,6 +1756,7 @@
+ 
+ {
+ 	Dd = FPToFixed(Dm,0:1, 0:1, $(FPRounding_ZERO), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u16.f16 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=3 &        Q6=0 &     c0404=0 ) |
+@@ -1751,12 +1764,14 @@
+ 
+ {
+ 	Dd = FPToFixed(Dm,0:1, 1:1, $(FPRounding_ZERO), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.s16 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=0 &        Q6=0 &     c0404=0) |
+                         ( $(TMODE_F) &    thv_c2327=0x1f & thv_c1621=0x37 & thv_c0911=3 & thv_c0708=0 & thv_c0606=0 & thv_c0404=0 ) ) & Dd & Dm
+ {
+ 	Dd = FixedToFP(Dm,0:1, 0:1, $(FPRounding_TIEEVEN), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.u16 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=1 &        Q6=0 &     c0404=0 ) |
+@@ -1764,6 +1779,7 @@
+ 
+ {
+ 	Dd = FixedToFP(Dm,0:1, 1:1, $(FPRounding_TIEEVEN), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.s32.f32 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=2 &        Q6=0 &     c0404=0 ) |
+@@ -1771,6 +1787,7 @@
+ 
+ {
+ 	Dd = FPToFixed(Dm,0:1, 0:1, $(FPRounding_ZERO), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u32.f32 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=3 &        Q6=0 &     c0404=0 ) |
+@@ -1778,12 +1795,14 @@
+ 
+ {
+ 	Dd = FPToFixed(Dm,0:1, 1:1, $(FPRounding_ZERO), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.s32 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=0 &        Q6=0 &     c0404=0) |
+                         ( $(TMODE_F) &    thv_c2327=0x1f & thv_c1621=0x3b & thv_c0911=3 & thv_c0708=0 & thv_c0606=0 & thv_c0404=0 ) ) & Dd & Dm
+ {
+ 	Dd = FixedToFP(Dm,0:1, 0:1, $(FPRounding_TIEEVEN), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.u32 Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &   c1621=0x3b &     c0911=3 &     c0708=1 &        Q6=0 &     c0404=0 ) |
+@@ -1791,6 +1810,7 @@
+ 
+ {
+ 	Dd = FixedToFP(Dm,0:1, 1:1, $(FPRounding_TIEEVEN), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ 
+@@ -1802,6 +1822,7 @@
+ 
+ {
+ 	Qd = FPToFixed(Qm,0:1, 0:1, $(FPRounding_ZERO), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u16.f16 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=3 &        Q6=1 &     c0404=0 ) |
+@@ -1809,6 +1830,7 @@
+ 
+ {
+ 	Qd = FPToFixed(Qm,0:1, 1:1, $(FPRounding_ZERO), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.s16 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=0 &        Q6=1 &     c0404=0 ) |
+@@ -1816,6 +1838,7 @@
+ 
+ {
+ 	Qd = FixedToFP(Qm,0:1, 0:1, $(FPRounding_TIEEVEN), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.u16 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x37 &     c0911=3 &     c0708=1 &        Q6=1 &     c0404=0 ) |
+@@ -1823,6 +1846,7 @@
+ 
+ {
+ 	Qd = FixedToFP(Qm,0:1, 1:1, $(FPRounding_TIEEVEN), 16:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.s32.f32 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=2 &        Q6=1 &     c0404=0 ) |
+@@ -1830,6 +1854,7 @@
+ 
+ {
+ 	Qd = FPToFixed(Qm,0:1, 0:1, $(FPRounding_ZERO), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u32.f32 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=3 &        Q6=1 &     c0404=0 ) |
+@@ -1837,6 +1862,7 @@
+ 
+ {
+ 	Qd = FPToFixed(Qm,0:1, 1:1, $(FPRounding_ZERO), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.s32 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=0 &        Q6=1 &     c0404=0 ) |
+@@ -1844,6 +1870,7 @@
+ 
+ {
+ 	Qd = FixedToFP(Qm,0:1, 0:1, $(FPRounding_TIEEVEN), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.u32 Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=7 &     c1621=0x3b &     c0911=3 &     c0708=1 &        Q6=1 &     c0404=0 ) |
+@@ -1851,6 +1878,7 @@
+ 
+ {
+ 	Qd = FixedToFP(Qm,0:1, 1:1, $(FPRounding_TIEEVEN), 32:1);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # SIMD
+@@ -1875,7 +1903,8 @@
+ 	build Sm;
+ 	build roundMode;
+     local Sm16:2 = Sm(0);
+-	Sd = trunc(Sm16);#VectorFloatToSigned(Sm16,roundMode);
++	Sd = VectorFloatToSigned(Sm16,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundMode^COND^".s32.f32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=5 &     c1011=2 &     c0809=2 &    c0606=1 &     c0404=0) | 
+@@ -1885,7 +1914,8 @@
+ 	build Sd;
+ 	build Sm;
+ 	build roundMode;
+-	Sd = trunc(Sm);#VectorFloatToSigned(Sm16,roundMode);
++	Sd = VectorFloatToSigned(Sm,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundMode^COND^".s32.f64" Sd,Dm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=5 &     c1011=2 &     c0809=3 &     c0606=1 &     c0404=0) | 
+@@ -1896,6 +1926,7 @@
+ 	build Dm;
+ 	build roundMode;
+ 	Sd = VectorFloatToSigned(Dm,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundMode^COND^".u32.f16" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=4 &     c1011=2 &     c0809=1 &     c0606=1 &     c0404=0) | 
+@@ -1907,6 +1938,7 @@
+ 	build roundMode;
+     local Sm16:2 = Sm(0);
+ 	Sd = VectorFloatToUnsigned(Sm16,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundMode^COND^".u32.f32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=4 &     c1011=2 &     c0809=2 &     c0606=1 &     c0404=0) | 
+@@ -1917,6 +1949,7 @@
+ 	build Sm;
+ 	build roundMode;
+ 	Sd = VectorFloatToUnsigned(Sm,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundMode^COND^".u32.f64" Sd,Dm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=4 &     c1011=2 &     c0809=3 &     c0606=1 &     c0404=0) | 
+@@ -1927,6 +1960,7 @@
+ 	build Dm;
+ 	build roundMode;
+ 	Sd = VectorFloatToUnsigned(Dm,roundMode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.s32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=1 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -1938,6 +1972,7 @@
+ 	local mode:1 = $(FPSCR_RMODE);
+ 	local Sm16:2 = Sm(0);
+ 	Sd = VectorSignedToFloat(Sm16,mode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.u32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=1 &     c0707=0 &     c0606=1 &     c0404=0) |
+@@ -1949,6 +1984,7 @@
+ 	local mode:1 = $(FPSCR_RMODE);
+ 	local Sm16:2 = Sm(0);
+ 	Sd = VectorUnsignedToFloat(Sm16,mode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.s32" Dd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=3 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -1959,6 +1995,7 @@
+ 	build Sm;
+ 	mode:1 = $(FPSCR_RMODE);
+ 	Dd = VectorSignedToFloat(Sm,mode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f32.s32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=2 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -1968,7 +2005,7 @@
+ 	build Sd;
+ 	build Sm;
+ 	mode:1 = $(FPSCR_RMODE);
+-	Sd = VectorSignedToFloat(Sm,mode);
++	local fpr_253:8 = SimFPI2F(Sm,mode,0:1); Sd = fpr_253:4; fpscr = fpscr | fpr_253(4);
+ }
+ 
+ :vcvt^COND^".f32.u32" Sd,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=2 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -1978,7 +2015,7 @@
+ 	build Sd;
+ 	build Sm;
+ 	mode:1 = $(FPSCR_RMODE);
+-	Sd = VectorUnsignedToFloat(Sm,mode);
++	local fpr_254:8 = SimFPI2F(Sm,mode,1:1); Sd = fpr_254:4; fpscr = fpscr | fpr_254(4);
+ }
+ 
+ :vcvt^COND^".f64.u32" Dd,Sm  is  ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1618=0 &     c1011=2 &     c0809=3 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -1989,6 +2026,7 @@
+ 	build Sm;
+ 	mode:1 = $(FPSCR_RMODE);
+ 	Dd = VectorUnsignedToFloat(Sm,mode);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -2010,6 +2048,7 @@
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=6 & thv_c0808=1 & thv_c0707=0 & thv_c0606=0 & thv_c0404=1) ) & fbits & Dd & Dm
+ {
+ 	Dd = VectorFloatToSignedFixed(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u16.f16 Dd,Dm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=6 &     c0808=1 &     c0707=0 &        Q6=0 &     c0404=1) |
+@@ -2017,78 +2056,91 @@
+ 
+ {
+ 	Dd = VectorFloatToUnsignedFixed(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.s16 Dd,Dm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=6 &     c0808=0 &     c0707=0 &        Q6=0 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=6 & thv_c0808=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=1) ) & fbits & Dd & Dm
+ {
+ 	Dd = VectorSignedFixedToFloat(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.u16 Dd,Dm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=6 &     c0808=0 &     c0707=0 &        Q6=0 &     c0404=1) |
+                                ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=6 & thv_c0808=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=1) ) & fbits & Dd & Dm
+ {
+ 	Dd = VectorUnsignedFixedToFloat(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.s16.f16 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=6 &     c0808=1 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=6 & thv_c0808=1 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorFloatToSignedFixed(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u16.f16 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=6 &     c0808=1 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=6 & thv_c0808=1 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorFloatToUnsignedFixed(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.s16 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=0 &     c0808=0 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=0 & thv_c0808=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorSignedFixedToFloat(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f16.u16 Qd,Qm,fbits is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=0 &     c0808=0 &     c0707=0 &        Q6=1 &     c0404=1) |
+                               ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=0 & thv_c0808=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorUnsignedFixedToFloat(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.s32 Dd,Dm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=0 &     c0707=0 &        Q6=0 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=1) ) & fbits & Dd & Dm
+ {
+ 	Dd = VectorSignedFixedToFloat(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.u32 Dd,Dm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=0 &     c0707=0 &        Q6=0 &     c0404=1) |
+                                ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=1) ) & fbits & Dd & Dm
+ {
+ 	Dd = VectorUnsignedFixedToFloat(Dm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.s32.f32 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=1 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=1 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorFloatToSignedFixed(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.u32.f32 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=1 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=1 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorFloatToUnsignedFixed(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.s32 Qd,Qm,fbits  is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=0 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=0 &     c0707=0 &        Q6=1 &     c0404=1) |
+                                ($(TMODE_E) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorSignedFixedToFloat(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt.f32.u32 Qd,Qm,fbits is  ( ($(AMODE) & ARMcond=0 & cond=15 & c2527=1 & c2424=1 & c2323=1 &     c2121=1 &     c0911=7 &     c0808=0 &     c0707=0 &        Q6=1 &     c0404=1) |
+                               ($(TMODE_F) &                        thv_c2327=0x1f & thv_c2121=1 & thv_c0911=7 & thv_c0808=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=1) ) & fbits & Qd & Qm
+ {
+ 	Qd = VectorUnsignedFixedToFloat(Qm,fbits);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ 
+@@ -2113,6 +2165,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorFloatToSignedFixed(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u16.f16" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=1 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2123,6 +2176,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorFloatToUnsignedFixed(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".s32.f16" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=1 &     c0707=1 &     c0606=1 &     c0404=0) | 
+@@ -2133,6 +2187,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorFloatToSignedFixed(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u32.f16" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=1 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2143,6 +2198,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorFloatToUnsignedFixed(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".s16.f32" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=2 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2153,6 +2209,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorFloatToSignedFixed(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u16.f32" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=2 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2163,6 +2220,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorFloatToUnsignedFixed(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".s32.f32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=2 &     c0707=1 &     c0606=1 &     c0404=0) | 
+@@ -2173,6 +2231,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorFloatToSignedFixed(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u32.f32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=2 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2183,6 +2242,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorFloatToUnsignedFixed(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".s16.f64" Dd,Dd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=3 &     c0707=0 &     c0606=1 &     c0404=0) |
+@@ -2193,6 +2253,7 @@
+ 	build Dd2;
+ 	build fbits16;
+ 	Dd = VectorFloatToSignedFixed(Dd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u16.f64" Dd,Dd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=3 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2203,6 +2264,7 @@
+ 	build Dd2;
+ 	build fbits16;
+ 	Dd = VectorFloatToUnsignedFixed(Dd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".s32.f64" Dd,Dd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=3 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2213,6 +2275,7 @@
+ 	build Dd2;
+ 	build fbits32;
+ 	Dd = VectorFloatToSignedFixed(Dd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".u32.f64" Dd,Dd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=1 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=3 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2223,6 +2286,7 @@
+ 	build Dd2;
+ 	build fbits32;
+ 	Dd = VectorFloatToUnsignedFixed(Dd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.s16" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=1 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2233,6 +2297,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorSignedFixedToFloat(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.u16" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=1 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2242,7 +2307,8 @@
+ 	build Sd;
+ 	build Sd2;
+ 	build fbits16;
+-	Sd = VectorFloatToUnsignedFixed(Sd2,16:1,fbits16);
++	Sd = VectorUnsignedFixedToFloat(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.s32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=1 &     c0707=1 &     c0606=1 &     c0404=0) | 
+@@ -2253,6 +2319,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorSignedFixedToFloat(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f16.u32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=1 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2262,7 +2329,8 @@
+ 	build Sd;
+ 	build Sd2;
+ 	build fbits32;
+-	Sd = VectorFloatToUnsignedFixed(Sd2,32:1,fbits32);
++	Sd = VectorUnsignedFixedToFloat(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f32.s16" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=2 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2273,6 +2341,7 @@
+ 	build Sd2;
+ 	build fbits16;
+ 	Sd = VectorSignedFixedToFloat(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f32.u16" Sd,Sd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=2 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2282,7 +2351,8 @@
+ 	build Sd;
+ 	build Sd2;
+ 	build fbits16;
+-	Sd = VectorFloatToUnsignedFixed(Sd2,16:1,fbits16);
++	Sd = VectorUnsignedFixedToFloat(Sd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f32.s32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=2 &     c0707=1 &     c0606=1 &     c0404=0) | 
+@@ -2293,6 +2363,7 @@
+ 	build Sd2;
+ 	build fbits32;
+ 	Sd = VectorSignedFixedToFloat(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f32.u32" Sd,Sd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=2 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2302,7 +2373,8 @@
+ 	build Sd;
+ 	build Sd2;
+ 	build fbits32;
+-	Sd = VectorFloatToUnsignedFixed(Sd2,32:1,fbits32);
++	Sd = VectorUnsignedFixedToFloat(Sd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.s16" Dd,Dd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=3 &     c0707=0 &     c0606=1 &     c0404=0) |
+@@ -2313,6 +2385,7 @@
+ 	build Dd2;
+ 	build fbits16;
+ 	Dd = VectorSignedFixedToFloat(Dd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.u16" Dd,Dd2,fbits16 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=3 &     c0707=0 &     c0606=1 &     c0404=0) | 
+@@ -2322,7 +2395,8 @@
+ 	build Dd;
+ 	build Dd2;
+ 	build fbits16;
+-	Dd = VectorFloatToUnsignedFixed(Dd2,16:1,fbits16);
++	Dd = VectorUnsignedFixedToFloat(Dd2,16:1,fbits16);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.s32" Dd,Dd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=0 &     c1011=2 &     c0809=3 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2333,6 +2407,7 @@
+ 	build Dd2;
+ 	build fbits32;
+ 	Dd = VectorSignedFixedToFloat(Dd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.u32" Dd,Dd2,fbits32 is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c1921=7 &     c1818=0 &     c1717=1 &     c1616=1 &     c1011=2 &     c0809=3 &     c0707=1 &     c0606=1 &     c0404=0) |
+@@ -2342,7 +2417,8 @@
+ 	build Dd;
+ 	build Dd2;
+ 	build fbits32;
+-	Dd = VectorFloatToUnsignedFixed(Dd2,32:1,fbits32);
++	Dd = VectorUnsignedFixedToFloat(Dd2,32:1,fbits32);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ 
+@@ -2364,7 +2440,8 @@
+ 	build COND;
+ 	build Sd;
+ 	build Dm;
+-	Sd = float2float(Dm);
++	Sd = SimFPConvert(Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^COND^".f64.f32" Dd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x37 &     c0911=5 &     c0808=0 &     c0607=3 &    c0404=0 ) |
+@@ -2373,7 +2450,8 @@
+ 	build COND;
+ 	build Dd;
+ 	build Sm;
+-	Dd = float2float(Sm);
++	Dd = SimFPConvert(Sm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -2450,48 +2528,56 @@
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x37 & thv_c1011=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=0 ) ) & roundType & Dd & Dm
+ {
+ 	Dd = VectorFloatToSignedRound(Dm, 0:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".u16.f16" Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x37 &     c1011=0 &     c0707=1 &        Q6=0 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x37 & thv_c1011=0 & thv_c0707=1 & thv_c0606=0 & thv_c0404=0 ) ) & roundType & Dd & Dm
+ {
+ 	Dd = VectorFloatToUnsignedRound(Dm, 0:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".s32.f32" Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x3b &     c1011=0 &     c0707=0 &        Q6=0 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x3b & thv_c1011=0 & thv_c0707=0 & thv_c0606=0 & thv_c0404=0 ) ) & roundType & Dd & Dm
+ {
+ 	Dd = VectorFloatToSignedRound(Dm, 1:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".u32.f32" Dd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x3b &     c1011=0 &     c0707=1 &        Q6=0 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x3b & thv_c1011=0 & thv_c0707=1 & thv_c0606=0 & thv_c0404=0 ) ) & roundType & Dd & Dm
+ {
+ 	Dd = VectorFloatToUnsignedRound(Dm, 1:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".s16.f16" Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x37 &     c1011=0 &     c0707=0 &        Q6=1 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x37 & thv_c1011=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=0 ) ) & roundType & Qd & Qm
+ {
+ 	Qd = VectorFloatToSignedRound(Qm, 0:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".u16.f16" Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x37 &     c1011=0 &     c0707=1 &        Q6=1 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x37 & thv_c1011=0 & thv_c0707=1 & thv_c0606=1 & thv_c0404=0 ) ) & roundType & Qd & Qm
+ {
+ 	Qd = VectorFloatToUnsignedRound(Qm, 0:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".s32.f32" Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x3b &     c1011=0 &     c0707=0 &        Q6=1 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x3b & thv_c1011=0 & thv_c0707=0 & thv_c0606=1 & thv_c0404=0 ) ) & roundType & Qd & Qm
+ {
+ 	Qd = VectorFloatToSignedRound(Qm, 1:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType^".u32.f32" Qd,Qm  is ( ( $(AMODE) & ARMcond=0 & cond=15 &    c2327=7 &     c1621=0x3b &     c1011=0 &     c0707=1 &        Q6=1 &     c0404=0 ) |
+                                        ( $(TMODE_F) &                 thv_c2327=0x1f & thv_c1621=0x3b & thv_c1011=0 & thv_c0707=1 & thv_c0606=1 & thv_c0404=0 ) ) & roundType & Qd & Qm
+ {
+ 	Qd = VectorFloatToUnsignedRound(Qm, 1:1, roundType);
++	fpscr = SimFPStatus(fpscr);
+ }
+ @endif # SIMD
+ 
+@@ -2507,6 +2593,7 @@
+ {
+ 	local sm16:2 = Sm(0);
+ 	Sd = FloatToSignedRound(sm16, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType1617^".u32.f16" Sd,Sm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=0x1d &     c1821=0xf &     c1011=2 &     c0809=1 &     c0607=1 &     c0404=0 ) |
+@@ -2514,28 +2601,33 @@
+ {
+ 	local sm16:2 = Sm(0);
+ 	Sd = FloatToUnsignedRound(sm16, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType1617^".s32.f32" Sd,Sm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=0x1d &     c1821=0xf &     c1011=2 &     c0809=2 &     c0607=3 &     c0404=0 ) |
+                                            ( $(TMODE_F) &                 thv_c2327=0x1d & thv_c1821=0xf & thv_c1011=2 & thv_c0809=2 & thv_c0607=3 & thv_c0404=0 ) ) & roundType1617 & Sd & Sm
+ {
+ 	Sd = FloatToSignedRound(Sm, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ :vcvt^roundType1617^".u32.f32" Sd,Sm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=0x1d &     c1821=0xf &     c1011=2 &     c0809=2 &     c0607=1 &     c0404=0 ) |
+                                            ( $(TMODE_F) &                 thv_c2327=0x1d & thv_c1821=0xf & thv_c1011=2 & thv_c0809=2 & thv_c0607=1 & thv_c0404=0 ) ) & roundType1617 & Sd & Sm
+ {
+ 	Sd = FloatToUnsignedRound(Sm, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvt^roundType1617^".s32.f64" Sd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=0x1d &     c1821=0xf &     c1011=2 &     c0809=3 &     c0607=3 &     c0404=0 ) |
+                                            ( $(TMODE_F) &                 thv_c2327=0x1d & thv_c1821=0xf & thv_c1011=2 & thv_c0809=3 & thv_c0607=3 & thv_c0404=0 ) ) & roundType1617 & Sd & Dm
+ {
+ 		Sd = FloatToSignedRound(Dm, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ :vcvt^roundType1617^".u32.f64" Sd,Dm  is ( ( $(AMODE) & ARMcond=0 & cond=15 & c2327=0x1d &     c1821=0xf &     c1011=2 &     c0809=3 &     c0607=1 &     c0404=0 ) |
+                                            ( $(TMODE_F) &                 thv_c2327=0x1d & thv_c1821=0xf & thv_c1011=2 & thv_c0809=3 & thv_c0607=1 & thv_c0404=0 ) ) & roundType1617 & Sd & Dm
+ {
+ 		Sd = FloatToUnsignedRound(Dm, roundType1617);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ # VCVTB Convert Half-precision in Bottom to Single-precision
+@@ -2546,7 +2638,8 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	Sd = float2float(Sm:2);
++	Sd = SimFPConvert(Sm:2);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtb^COND^".f16.f32" Sd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x33 &     c0611=0x29 &     c0404=0 ) |
+@@ -2555,8 +2648,9 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	local w:2 = float2float(Sm);
++	local w:2 = SimFPConvert(Sm);
+ 	Sd[0,16] = w;
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtb^COND^".f64.f16" Dd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x32 &     c0611=0x2d &     c0404=0 ) |
+@@ -2565,7 +2659,8 @@
+ 	build COND;
+ 	build Dd;
+ 	build Sm;
+-	Dd = float2float(Sm:2);
++	Dd = SimFPConvert(Sm:2);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtb^COND^".f16.f64" Sd,Dm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x33 &     c0611=0x2d &     c0404=0 ) |
+@@ -2574,8 +2669,9 @@
+ 	build COND;
+ 	build Sd;
+ 	build Dm;
+-	local w:2 = float2float(Dm);
++	local w:2 = SimFPConvert(Dm);
+ 	Sd[0,16] = w;
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ # VCVTT Convert Half-precision in Top to Single-precision
+@@ -2587,7 +2683,8 @@
+ 	build Sd;
+ 	build Sm;
+ 	w:2 = Sm(2);
+-	Sd = float2float(w);
++	Sd = SimFPConvert(w);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtt^COND^".f16.f32" Sd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x33 &     c0611=0x2b &     c0404=0 ) |
+@@ -2596,8 +2693,9 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	w:2 = float2float(Sm);
++	w:2 = SimFPConvert(Sm);
+ 	Sd[16,16] = w;
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtt^COND^".f64.f16" Dd,Sm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x32 &     c0611=0x2f &     c0404=0 ) |
+@@ -2607,7 +2705,8 @@
+ 	build Dd;
+ 	build Sm;
+ 	w:2 = Sm(2);
+-	Dd = float2float(w);
++	Dd = SimFPConvert(w);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vcvtt^COND^".f16.f64" Sd,Dm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x33 &     c0611=0x2f &     c0404=0 ) |
+@@ -2616,8 +2715,9 @@
+ 	build COND;
+ 	build Sd;
+ 	build Dm;
+-	w:2 = float2float(Dm);
++	w:2 = SimFPConvert(Dm);
+ 	Sd[16,16] = w;
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ 
+@@ -2644,7 +2744,9 @@
+ 	build Sd;
+ 	build Sm;
+ 	build Sn;
+-	Sd = Sn f/ Sm;
++	local fpr_22:8 = SimFPDiv(Sn,Sm);
++	Sd = fpr_22:4;
++	fpscr = fpscr | fpr_22(4);
+ }
+ 
+ :vdiv^COND^".f64" Dd,Dn,Dm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1d &     c2021=0 &     c0811=11 &     c0606=0 &     c0404=0 ) |
+@@ -2654,7 +2756,8 @@
+ 	build Dd;
+ 	build Dm;
+ 	build Dn;
+-	Dd = Dn f/ Dm;
++	Dd = SimFPDiv(Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -2983,13 +3086,18 @@
+ :vfma^COND^".f32" Sd,Sn,Sm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=2 & c1011=2 & c0809=2 & c0606=0 & c0404=0 ) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=2 & thv_c1011=2 & thv_c0809=2 & thv_c0606=0 & thv_c0404=0)) & Sm & Sn & Sd
+ {
+-	Sd = Sd f+ (Sn f* Sm);
++	build COND;
++	local fpr_51:8 = SimFPMulAdd(Sd,Sn,Sm);
++	Sd = fpr_51:4;
++	fpscr = fpscr | fpr_51(4);
+ }
+ 
+ :vfma^COND^".f64" Dd,Dn,Dm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=2 & c1011=2 & c0809=3 & c0606=0 & c0404=0) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=2 & thv_c1011=2 & thv_c0809=3 & thv_c0606=0 & thv_c0404=0)) & Dm & Dn & Dd
+ {
+-	Dd = Dd f+ (Dn f* Dm);
++	build COND;
++	Dd = SimFPMulAdd(Dd,Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vfms^COND^".f16" Sd,Sn,Sm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=2 & c1011=2 & c0809=1 & c0606=1 & c0404=0) |
+@@ -3001,13 +3109,20 @@
+ :vfms^COND^".f32" Sd,Sn,Sm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=2 & c1011=2 & c0809=2 & c0606=1 & c0404=0) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=2 & thv_c1011=2 & thv_c0809=2 & thv_c0606=1 & thv_c0404=0)) & Sm & Sn & Sd
+ {
+-	Sd = Sd f+ ((f- Sn) f* Sm);
++	build COND;
++	local fp_o:4 = Sn ^ 0x80000000:4;
++	local fpr_70:8 = SimFPMulAdd(Sd,fp_o,Sm);
++	Sd = fpr_70:4;
++	fpscr = fpscr | fpr_70(4);
+ }
+ 
+ :vfms^COND^".f64" Dd,Dn,Dm  is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=2 & c1011=2 & c0809=3 & c0606=1 & c0404=0 ) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=2 & thv_c1011=2 & thv_c0809=3 & thv_c0606=1 & thv_c0404=0)) & Dm & Dn & Dd
+ {
+-	Dd = Dd f+ ((f- Dn) f* Dm);
++	build COND;
++	local fp_o:8 = Dn ^ 0x8000000000000000:8;
++	Dd = SimFPMulAdd(Dd,fp_o,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vfnma^COND^".f16" Sd,Sn,Sm is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=1 & c0606=1 & c0404=0 ) |
+@@ -3019,13 +3134,22 @@
+ :vfnma^COND^".f32" Sd,Sn,Sm is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=2 & c0606=1 & c0404=0 ) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=1 & thv_c1011=2 & thv_c0809=2 & thv_c0606=1 & thv_c0404=0)) & Sm & Sn & Sd
+ {
+-	Sd = (f- Sd) f+ ((f- Sn) f* Sm);
++	build COND;
++	local fp_a:4 = Sd ^ 0x80000000:4;
++	local fp_o:4 = Sn ^ 0x80000000:4;
++	local fpr_89:8 = SimFPMulAdd(fp_a,fp_o,Sm);
++	Sd = fpr_89:4;
++	fpscr = fpscr | fpr_89(4);
+ }
+ 
+ :vfnma^COND^".f64" Dd,Dn,Dm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=3 & c0606=1 & c0404=0) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=1 & thv_c1011=2 & thv_c0809=3 & thv_c0606=1 & thv_c0404=0)) & Dm & Dn & Dd
+ {
+-	Dd = (f- Dd) f+ ((f- Dn) f* Dm);
++	build COND;
++	local fp_a:8 = Dd ^ 0x8000000000000000:8;
++	local fp_o:8 = Dn ^ 0x8000000000000000:8;
++	Dd = SimFPMulAdd(fp_a,fp_o,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vfnms^COND^".f16" Sd,Sn,Sm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=1 & c0606=0 & c0404=0 ) |
+@@ -3037,13 +3161,20 @@
+ :vfnms^COND^".f32" Sd,Sn,Sm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=2 & c0606=0 & c0404=0 ) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=1 & thv_c1011=2 & thv_c0809=2 & thv_c0606=0 & thv_c0404=0)) & Sm & Sn & Sd
+ {
+-	Sd = (f- Sd) f+ (Sn f* Sm);
++	build COND;
++	local fp_a:4 = Sd ^ 0x80000000:4;
++	local fpr_108:8 = SimFPMulAdd(fp_a,Sn,Sm);
++	Sd = fpr_108:4;
++	fpscr = fpscr | fpr_108(4);
+ }
+ 
+ :vfnms^COND^".f64" Dd,Dn,Dm	is ( ( $(AMODE) & ARMcond=1 & COND & c2327=0x1d & c2021=1 & c1011=2 & c0809=3 & c0606=0 & c0404=0 ) |
+ 						           ($(TMODE_E) & thv_c2327=0x1d & thv_c2021=1 & thv_c1011=2 & thv_c0809=3 & thv_c0606=0 & thv_c0404=0)) & Dm & Dn & Dd
+ {
+-	Dd = (f- Dd) f+ (Dn f* Dm);
++	build COND;
++	local fp_a:8 = Dd ^ 0x8000000000000000:8;
++	Dd = SimFPMulAdd(fp_a,Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv4
+@@ -4510,25 +4641,45 @@
+ :vmla^COND^".f32" Sd,Sn,Sm	is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=0 &     c0811=10 &     c0606=0 &     c0404=0 ) |
+ 						       ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=0 & thv_c0811=10 & thv_c0606=0 & thv_c0404=0)) & COND & Sm & Sn & Sd
+ {
+-	Sd = Sd f+ (Sn f* Sm);
++	build COND;
++	local fpr_115:8 = SimFPMul(Sn,Sm);
++	local fp_p:4 = fpr_115:4;
++	fpscr = fpscr | fpr_115(4);
++	local fpr_116:8 = SimFPAdd(Sd,fp_p);
++	Sd = fpr_116:4;
++	fpscr = fpscr | fpr_116(4);
+ }
+ 
+ :vmla^COND^".f64" Dd,Dn,Dm	is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=0 &     c0811=11 &     c0606=0 &     c0404=0) |
+ 						       ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=0 & thv_c0811=11 & thv_c0606=0 & thv_c0404=0)) & COND & Dm & Dn & Dd
+ {
+-	Dd = Dd f+ (Dn f* Dm);
++	build COND;
++	local fp_p:8 = SimFPMul(Dn,Dm);
++	Dd = SimFPAdd(Dd,fp_p);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vmls^COND^".f32" Sd,Sn,Sm	is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=0 &     c0811=10 &     c0606=1 &     c0404=0) |
+ 						       ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=0 & thv_c0811=10 & thv_c0606=1 & thv_c0404=0)) & COND & Sm & Sn & Sd
+ {
+-	Sd = Sd f- (Sn f* Sm);
++	build COND;
++	local fpr_135:8 = SimFPMul(Sn,Sm);
++	local fp_p:4 = fpr_135:4;
++	fpscr = fpscr | fpr_135(4);
++	fp_p = fp_p ^ 0x80000000:4;
++	local fpr_136:8 = SimFPAdd(Sd,fp_p);
++	Sd = fpr_136:4;
++	fpscr = fpscr | fpr_136(4);
+ }
+ 
+ :vmls^COND^".f64" Dd,Dn,Dm	is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=0 &     c0811=11 &     c0606=1 &     c0404=0 ) |
+ 						       ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=0 & thv_c0811=11 & thv_c0606=1 & thv_c0404=0)) & COND & Dm & Dn & Dd
+ {
+-	Dd = Dd f- (Dn f* Dm);
++	build COND;
++	local fp_p:8 = SimFPMul(Dn,Dm);
++	fp_p = fp_p ^ 0x8000000000000000:8;
++	Dd = SimFPAdd(Dd,fp_p);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -5016,13 +5167,18 @@
+ :vmul^COND^".f64" Dd,Dn,Dm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=2 &     c0811=11 &     c0606=0 &     c0404=0) |
+                                ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=2 & thv_c0811=11 & thv_c0606=0 & thv_c0404=0) ) & COND & Dm & Dn & Dd 
+ {
+-	Dd = Dn f* Dm;
++	build COND;
++	Dd = SimFPMul(Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vmul^COND^".f32" Sd,Sn,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=2 &     c0811=10 &     c0606=0 &     c0404=0) |
+                                ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=2 & thv_c0811=10 & thv_c0606=0 & thv_c0404=0) ) & COND & Sm & Sn & Sd 
+ {
+-	Sd = Sn f* Sm;
++	build COND;
++	local fpr_147:8 = SimFPMul(Sn,Sm);
++	Sd = fpr_147:4;
++	fpscr = fpscr | fpr_147(4);
+ }
+ 
+ @endif #  VFPv2 || VFPv3 || SIMD
+@@ -5193,16 +5349,25 @@
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=1 & thv_c0811=11 & thv_c0606=1 & thv_c0404=0) ) & COND & Dm & Dn & Dd
+ {
+ 	build COND;
+-    product:8 = Dn f* Dm;
+-    Dd = (f- Dd) f+ (f- product);
++	local fp_p:8 = SimFPMul(Dn,Dm);
++	fp_p = fp_p ^ 0x8000000000000000:8;
++	local fp_a:8 = Dd ^ 0x8000000000000000:8;
++	Dd = SimFPAdd(fp_a,fp_p);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vnmla^COND^".f32" Sd,Sn,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=1 &     c0811=10 &     c0606=1 &     c0404=0) |
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=1 & thv_c0811=10 & thv_c0606=1 & thv_c0404=0) ) & COND & Sm & Sn & Sd
+ {
+ 	build COND;
+-    product:4 = Sn f* Sm;
+-    Sd = (f- Sd) f+ (f- product);
++	local fpr_173:8 = SimFPMul(Sn,Sm);
++	local fp_p:4 = fpr_173:4;
++	fpscr = fpscr | fpr_173(4);
++	fp_p = fp_p ^ 0x80000000:4;
++	local fp_a:4 = Sd ^ 0x80000000:4;
++	local fpr_174:8 = SimFPAdd(fp_a,fp_p);
++	Sd = fpr_174:4;
++	fpscr = fpscr | fpr_174(4);
+ }
+ 
+ :vnmla^COND^".f16" Sd,Sn,Sm          is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=1 &     c0811=9 &     c0606=1 &     c0404=0) |
+@@ -5218,16 +5383,23 @@
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=1 & thv_c0811=11 & thv_c0606=0 & thv_c0404=0) ) & COND & Dm & Dn & Dd
+ {
+ 	build COND;
+-    product:8 = Dn f* Dm;
+-    Dd = product f- Dd;
++	local fp_p:8 = SimFPMul(Dn,Dm);
++	local fp_a:8 = Dd ^ 0x8000000000000000:8;
++	Dd = SimFPAdd(fp_a,fp_p);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vnmls^COND^".f32" Sd,Sn,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=1 &     c0811=10 &     c0606=0 &     c0404=0) |
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=1 & thv_c0811=10 & thv_c0606=0 & thv_c0404=0) ) & COND & Sm & Sn & Sd
+ {
+ 	build COND;
+-    product:4 = Sn f* Sm;
+-    Sd = product f- Sd;
++	local fpr_193:8 = SimFPMul(Sn,Sm);
++	local fp_p:4 = fpr_193:4;
++	fpscr = fpscr | fpr_193(4);
++	local fp_a:4 = Sd ^ 0x80000000:4;
++	local fpr_194:8 = SimFPAdd(fp_a,fp_p);
++	Sd = fpr_194:4;
++	fpscr = fpscr | fpr_194(4);
+ }
+ 
+ :vnmls^COND^".f16" Sd,Sn,Sm          is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=1 &     c0811=9 &     c0606=0 &     c0404=0) |
+@@ -5243,15 +5415,19 @@
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=2 & thv_c0811=11 & thv_c0606=1 & thv_c0404=0) ) & COND & Dm & Dn & Dd
+ {
+ 	build COND;
+-    product:8 = Dn f* Dm;
+-    Dd = f- product;
++	local fp_p:8 = SimFPMul(Dn,Dm);
++	Dd = fp_p ^ 0x8000000000000000:8;
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ :vnmul^COND^".f32" Sd,Sn,Sm  is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=2 &     c0811=10 &     c0606=1 &     c0404=0) |
+                                 ($(TMODE_E) &         thv_c2327=0x1c & thv_c2021=2 & thv_c0811=10 & thv_c0606=1 & thv_c0404=0) ) & COND & Sm & Sn & Sd
+ {
+-    product:4 = Sn f* Sm;
+-    Sd = f- product;
++	build COND;
++	local fpr_204:8 = SimFPMul(Sn,Sm);
++	local fp_p:4 = fpr_204:4;
++	fpscr = fpscr | fpr_204(4);
++	Sd = fp_p ^ 0x80000000:4;
+ }
+ 
+ :vnmul^COND^".f16" Sd,Sn,Sm          is ( ($(AMODE) & ARMcond=1 & c2327=0x1c &     c2021=2 &     c0811=9 &     c0606=1 &     c0404=0) |
+@@ -5279,7 +5455,7 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	Sd =  f- Sm;
++	Sd = Sm ^ 0x80000000:4;
+ }
+ 
+ :vneg^COND^".f64" Dd,Dm  is ( ( $(AMODE) & ARMcond=1 & c2327=0x1d &     c1621=0x31 &     c0611=0x2d &     c0404=0 ) |
+@@ -5288,7 +5464,7 @@
+ 	build COND;
+ 	build Dd;
+ 	build Dm;
+-	Dd = f- Dm;
++	Dd = Dm ^ 0x8000000000000000:8;
+ }
+ 
+ @endif # VFPv2 || VFPv3
+@@ -5917,7 +6093,9 @@
+ 	build COND;
+ 	build Sd;
+ 	build Sm;
+-	Sd = sqrt(Sm);
++	local fpr_221:8 = SimFPSqrt(Sm);
++	Sd = fpr_221:4;
++	fpscr = fpscr | fpr_221(4);
+ }
+ 
+ :vsqrt^COND^".f64" Dd,Dm		is COND & ( ($(AMODE) & ARMcond=1 & c2327=0x1d & c2021=3 & c1619=1 & c0811=11 & c0606=1 & c0404=0 ) |
+@@ -5926,7 +6104,8 @@
+ 	build COND;
+ 	build Dd;
+ 	build Dm;
+-	Dd = sqrt(Dm);
++	Dd = SimFPSqrt(Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif #VFPv2 | VFPv3 | SIMD
+@@ -6888,7 +7067,9 @@
+ 	build Sd;
+ 	build Sm;
+ 	build Sn;
+-	Sd = Sn f- Sm;
++	local fpr_236:8 = SimFPSub(Sn,Sm);
++	Sd = fpr_236:4;
++	fpscr = fpscr | fpr_236(4);
+ }
+ 
+ :vsub^COND^".f64" Dd,Dn,Dm		is COND & ( ($(AMODE) & ARMcond=1 & c2327=0x1c & c2021=3 & c0811=11 & c0606=1 & c0404=0 ) |
+@@ -6898,7 +7079,8 @@
+ 	build Dd;
+ 	build Dm;
+ 	build Dn;
+-	Dd = Dn f- Dm;
++	Dd = SimFPSub(Dn,Dm);
++	fpscr = SimFPStatus(fpscr);
+ }
+ 
+ @endif # VFPv2 || VFPv3
+--- a/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
+@@ -1020,15 +1020,15 @@
+ # floating point numbers and integers, of all sizes and combinations
+ 
+ 
+-vcvt_56_64_dt: ".f32.s32"  is ((TMode=0 &     c0708=0b00) | (TMode=1 & thv_c0708=0b00)) & Dd & Dm { Dd = FixedToFP(Dm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_TIEEVEN)); }
+-vcvt_56_64_dt: ".f32.u32"  is ((TMode=0 &     c0708=0b01) | (TMode=1 & thv_c0708=0b01)) & Dd & Dm { Dd = FixedToFP(Dm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_TIEEVEN)); }
+-vcvt_56_64_dt: ".s32.f32"  is ((TMode=0 &     c0708=0b10) | (TMode=1 & thv_c0708=0b10)) & Dd & Dm { Dd = FPToFixed(Dm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_ZERO)); }
+-vcvt_56_64_dt: ".u32.f32"  is ((TMode=0 &     c0708=0b11) | (TMode=1 & thv_c0708=0b11)) & Dd & Dm { Dd = FPToFixed(Dm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_ZERO)); }
+-
+-vcvt_56_128_dt: ".f32.s32"  is ((TMode=0 &     c0708=0b00) | (TMode=1 & thv_c0708=0b00)) & Qd & Qm { Qd = FixedToFP(Qm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_TIEEVEN)); }
+-vcvt_56_128_dt: ".f32.u32"  is ((TMode=0 &     c0708=0b01) | (TMode=1 & thv_c0708=0b01)) & Qd & Qm { Qd = FixedToFP(Qm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_TIEEVEN)); }
+-vcvt_56_128_dt: ".s32.f32"  is ((TMode=0 &     c0708=0b10) | (TMode=1 & thv_c0708=0b10)) & Qd & Qm { Qd = FPToFixed(Qm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_ZERO)); }
+-vcvt_56_128_dt: ".u32.f32"  is ((TMode=0 &     c0708=0b11) | (TMode=1 & thv_c0708=0b11)) & Qd & Qm { Qd = FPToFixed(Qm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_ZERO)); }
++vcvt_56_64_dt: ".f32.s32"  is ((TMode=0 &     c0708=0b00) | (TMode=1 & thv_c0708=0b00)) & Dd & Dm { Dd = FixedToFP(Dm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_64_dt: ".f32.u32"  is ((TMode=0 &     c0708=0b01) | (TMode=1 & thv_c0708=0b01)) & Dd & Dm { Dd = FixedToFP(Dm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_64_dt: ".s32.f32"  is ((TMode=0 &     c0708=0b10) | (TMode=1 & thv_c0708=0b10)) & Dd & Dm { Dd = FPToFixed(Dm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_64_dt: ".u32.f32"  is ((TMode=0 &     c0708=0b11) | (TMode=1 & thv_c0708=0b11)) & Dd & Dm { Dd = FPToFixed(Dm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
++
++vcvt_56_128_dt: ".f32.s32"  is ((TMode=0 &     c0708=0b00) | (TMode=1 & thv_c0708=0b00)) & Qd & Qm { Qd = FixedToFP(Qm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_128_dt: ".f32.u32"  is ((TMode=0 &     c0708=0b01) | (TMode=1 & thv_c0708=0b01)) & Qd & Qm { Qd = FixedToFP(Qm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_128_dt: ".s32.f32"  is ((TMode=0 &     c0708=0b10) | (TMode=1 & thv_c0708=0b10)) & Qd & Qm { Qd = FPToFixed(Qm, 32:1, 32:1, 0:1, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
++vcvt_56_128_dt: ".u32.f32"  is ((TMode=0 &     c0708=0b11) | (TMode=1 & thv_c0708=0b11)) & Qd & Qm { Qd = FPToFixed(Qm, 32:1, 32:1, 0:1, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.60 p8002 A1 Q == 0 (c0606)
+ :vcvt^vcvt_56_64_dt	Dd,Dm             is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00111 &     c2021=0b11 &     c1819=0b10 &     c1617=0b11 &     c0911=0b011 &     c0404=0 &     c0606=0)
+@@ -1046,40 +1046,40 @@
+ :vcvt^COND^".u32.f32"	Sd,Sm           is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b111 &     c1011=0b10 &     c0607=0b11 &     c0404=0 &     c1618=0b100 &     c0809=0b10)
+ 	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b111 & thv_c1011=0b10 & thv_c0607=0b11 & thv_c0404=0 & thv_c1618=0b100 & thv_c0809=0b10))
+ 	& COND & Sd & Sm
+-	{ build COND; Sd = zext(Sm f> 0) * (trunc(Sm)); }
++	{ build COND; Sd = VectorFloatToUnsigned(Sm,3:1); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.61 p8005 A1 opc2==101 && size==10 (c1618, c0809)
+ :vcvt^COND^".s32.f32"	Sd,Sm           is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b111 &     c1011=0b10 &     c0607=0b11 &     c0404=0 &     c1618=0b101 &     c0809=0b10)
+ 	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b111 & thv_c1011=0b10 & thv_c0607=0b11 & thv_c0404=0 & thv_c1618=0b101 & thv_c0809=0b10))
+ 	& COND & Sd & Sm
+-	{ build COND; Sd = trunc(Sm);  }
++	{ build COND; Sd = VectorFloatToSigned(Sm,3:1); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.61 p8005 A1 opc2==100 && size==11 (c1618, c0809)
+ :vcvt^COND^".u32.f64"	Sd,Dm           is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b111 &     c1011=0b10 &     c0607=0b11 &     c0404=0 &     c1618=0b100 &     c0809=0b11)
+ 	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b111 & thv_c1011=0b10 & thv_c0607=0b11 & thv_c0404=0 & thv_c1618=0b100 & thv_c0809=0b11))
+ 	& COND & Sd & Dm
+-	{ build COND; local tmp:8 = zext(Dm f> 0) * (trunc(Dm)); Sd = tmp:4; }
++	{ build COND; Sd = VectorFloatToUnsigned(Dm,3:1); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.61 p8005 A1 opc2==101 && size==11 (c1618, c0809)
+ :vcvt^COND^".s32.f64"	Sd,Dm           is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b111 &     c1011=0b10 &     c0607=0b11 &     c0404=0 &     c1618=0b101 &     c0809=0b11)
+ 	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b111 & thv_c1011=0b10 & thv_c0607=0b11 & thv_c0404=0 & thv_c1618=0b101 & thv_c0809=0b11))
+ 	& COND & Sd & Dm
+-	{ build COND; local tmp:8 = trunc(Dm); Sd = tmp:4; }
++	{ build COND; Sd = VectorFloatToSigned(Dm,3:1); fpscr = SimFPStatus(fpscr); }
+ 
+ # The rounding mode depends on c0707=0 => FPSCR else ZERO
+ vcvt_58_3232_dt: ".f32.u32"  is ((TMode=0 &     c0708=0b00)
+ 	|   (TMode=1 & thv_c0708=0b00))
+-	& Sd & Sm { local tmp:8 = zext(Sm); Sd = int2float(tmp); }
++	& Sd & Sm { local mode:1 = fpscr[22,2]; local fpr_256:8 = SimFPI2F(Sm,mode,1:1); Sd = fpr_256:4; fpscr = fpscr | fpr_256(4); }
+ vcvt_58_3232_dt: ".f32.s32"  is ((TMode=0 &     c0708=0b01)
+ 	|   (TMode=1 & thv_c0708=0b01))
+-	& Sd & Sm { local tmp:8 = sext(Sm); Sd = int2float(tmp); }
++	& Sd & Sm { local mode:1 = fpscr[22,2]; local fpr_255:8 = SimFPI2F(Sm,mode,0:1); Sd = fpr_255:4; fpscr = fpscr | fpr_255(4); }
+ 
+ vcvt_58_6432_dt: ".f64.u32"  is ((TMode=0 &     c0708=0b10)
+ 	|   (TMode=1 & thv_c0708=0b10))
+-	& Dd & Sm { local tmp:8 = zext(Sm); Dd = int2float(tmp); }
++	& Dd & Sm { local mode:1 = fpscr[22,2]; Dd = VectorUnsignedToFloat(Sm,mode); fpscr = SimFPStatus(fpscr); }
+ vcvt_58_6432_dt: ".f64.s32"  is ((TMode=0 &     c0708=0b11)
+ 	|   (TMode=1 & thv_c0708=0b11))
+-	& Dd & Sm { local tmp:8 = sext(Sm); Dd = int2float(tmp); }
++	& Dd & Sm { local mode:1 = fpscr[22,2]; Dd = VectorSignedToFloat(Sm,mode); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.62 p8009 A1 size == 10 (c0809)
+ :vcvt^COND^vcvt_58_3232_dt	Sd,Sm      is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1721=0b11100 &     c1616=0 &     c1011=0b10 &     c0606=1 &     c0404=0 &     c0809=0b10)
+@@ -1101,53 +1101,53 @@
+ 
+ vcvt_59_32_dt: ".f32.s32"  is ((TMode=0 &     c0809=2 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=2 & thv_c2828=0))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".f32.u32"  is ((TMode=0 &     c0809=2 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=2 & thv_c2828=1))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".s32.f32"  is ((TMode=0 &     c0809=3 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=3 & thv_c2828=0))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".u32.f32"  is ((TMode=0 &     c0809=3 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=3 & thv_c2828=1))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".f16.s16"  is ((TMode=0 &     c0809=0 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=0 & thv_c2828=0))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".f16.u16"  is ((TMode=0 &     c0809=0 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=0 & thv_c2828=1))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FixedToFP(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".s16.f16"  is ((TMode=0 &     c0809=1 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=1 & thv_c2828=0))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_32_dt: ".u16.f16"  is ((TMode=0 &     c0809=1 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=1 & thv_c2828=1))
+-	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Dd & Dm & vcvt_59_fbits_built { Dd = FPToFixed(Dm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ 
+ vcvt_59_64_dt: ".f32.s32"  is ((TMode=0 &     c0809=2 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=2 & thv_c2828=0))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".f32.u32"  is ((TMode=0 &     c0809=2 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=2 & thv_c2828=1))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".s32.f32"  is ((TMode=0 &     c0809=3 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=3 & thv_c2828=0))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".u32.f32"  is ((TMode=0 &     c0809=3 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=3 & thv_c2828=1))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".f16.s16"  is ((TMode=0 &     c0809=0 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=0 & thv_c2828=0))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".f16.u16"  is ((TMode=0 &     c0809=0 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=0 & thv_c2828=1))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FixedToFP(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".s16.f16"  is ((TMode=0 &     c0809=1 &     c2424=0)
+ 	|   (TMode=1 & thv_c0809=1 & thv_c2828=0))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_59_64_dt: ".u16.f16"  is ((TMode=0 &     c0809=1 &     c2424=1)
+ 	|   (TMode=1 & thv_c0809=1 & thv_c2828=1))
+-	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Qd & Qm & vcvt_59_fbits_built { Qd = FPToFixed(Qm, 32:1, 32:1, vcvt_59_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ 
+ # Should add rounding here, if dt2 is s32 or u32 then rounding is
+ # FPRounding_ZERO otherwise FPROunding_TIEEVEN
+@@ -1175,53 +1175,53 @@
+ 
+ vcvt_60_32_dt: ".f32.s16"  is ((TMode=0 &     c1818=0 &     c1616=0 &     c0809=0b10 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=0 & thv_c0809=0b10 & thv_c0707=0))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 16:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 16:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".f32.s32"  is ((TMode=0 &     c1818=0 &     c1616=0 &     c0809=0b10 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=0 & thv_c0809=0b10 & thv_c0707=1))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".f32.u16"  is ((TMode=0 &     c1818=0 &     c1616=1 &     c0809=0b10 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=1 & thv_c0809=0b10 & thv_c0707=0))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 16:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 16:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".f32.u32"  is ((TMode=0 &     c1818=0 &     c1616=1 &     c0809=0b10 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=1 & thv_c0809=0b10 & thv_c0707=1))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FixedToFP(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".s16.f32"  is ((TMode=0 &     c1818=1 &     c1616=0 &     c0809=0b10 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=0 & thv_c0809=0b10 & thv_c0707=0))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 16:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 16:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".s32.f32"  is ((TMode=0 &     c1818=1 &     c1616=0 &     c0809=0b10 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=0 & thv_c0809=0b10 & thv_c0707=1))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".u16.f32"  is ((TMode=0 &     c1818=1 &     c1616=1 &     c0809=0b10 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=1 & thv_c0809=0b10 & thv_c0707=0))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 16:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 16:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_32_dt: ".u32.f32"  is ((TMode=0 &     c1818=1 &     c1616=1 &     c0809=0b10 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=1 & thv_c0809=0b10 & thv_c0707=1))
+-	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Sd & Sd2 & vcvt_60_fbits_built { Sd = FPToFixed(Sd2, 32:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ 
+ vcvt_60_64_dt: ".f64.s16"  is ((TMode=0 &     c1818=0 &     c1616=0 &     c0809=0b11 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=0 & thv_c0809=0b11 & thv_c0707=0))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 16:1, 64:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 16:1, 64:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".f64.s32"  is ((TMode=0 &     c1818=0 &     c1616=0 &     c0809=0b11 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=0 & thv_c0809=0b11 & thv_c0707=1))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 32:1, 64:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 32:1, 64:1, vcvt_60_fbits_built, 0:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".f64.u16"  is ((TMode=0 &     c1818=0 &     c1616=1 &     c0809=0b11 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=1 & thv_c0809=0b11 & thv_c0707=0))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 16:1, 64:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 16:1, 64:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".f64.u32"  is ((TMode=0 &     c1818=0 &     c1616=1 &     c0809=0b11 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=0 & thv_c1616=1 & thv_c0809=0b11 & thv_c0707=1))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 32:1, 64:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FixedToFP(Dd2, 32:1, 64:1, vcvt_60_fbits_built, 1:1, $(FPRounding_TIEEVEN)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".s16.f64"  is ((TMode=0 &     c1818=1 &     c1616=0 &     c0809=0b11 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=0 & thv_c0809=0b11 & thv_c0707=0))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 16:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 16:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".s32.f64"  is ((TMode=0 &     c1818=1 &     c1616=0 &     c0809=0b11 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=0 & thv_c0809=0b11 & thv_c0707=1))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 32:1, vcvt_60_fbits_built, 0:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".u16.f64"  is ((TMode=0 &     c1818=1 &     c1616=1 &     c0809=0b11 &     c0707=0)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=1 & thv_c0809=0b11 & thv_c0707=0))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 16:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 16:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ vcvt_60_64_dt: ".u32.f64"  is ((TMode=0 &     c1818=1 &     c1616=1 &     c0809=0b11 &     c0707=1)
+ 	|   (TMode=1 & thv_c1818=1 & thv_c1616=1 & thv_c0809=0b11 & thv_c0707=1))
+-	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); }
++	& Dd & Dd2 & vcvt_60_fbits_built { Dd = FPToFixed(Dd2, 64:1, 32:1, vcvt_60_fbits_built, 1:1, $(FPRounding_ZERO)); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.63 p8012 A1 op=0/1 sf=10 (c1818, c0809)
+ :vcvt^COND^vcvt_60_32_dt	Sd,Sd2,vcvt_60_fbits  is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b111 &     c1717=1 &     c1011=0b10 &     c0606=1 &     c0404=0 &     c1818 &     c0809=0b10)
+@@ -1238,31 +1238,31 @@
+ # vcvtb and vcvtt
+ vcvt_bt3216_op:	"b"  is ((TMode=0 &     c0707=0)
+ 	|   (TMode=1 & thv_c0707=0))
+-	& Sd & Sm { Sd = float2float(Sm:2); }
++	& Sd & Sm { Sd = SimFPConvert(Sm:2); fpscr = SimFPStatus(fpscr); }
+ vcvt_bt3216_op:	"t"  is ((TMode=0 &     c0707=1)
+ 	|   (TMode=1 & thv_c0707=1))
+-	& Sd & Sm { w:2 = Sm(2); Sd = float2float(w); }
++	& Sd & Sm { w:2 = Sm(2); Sd = SimFPConvert(w); fpscr = SimFPStatus(fpscr); }
+ 
+ vcvt_bt6416_op:	"b"  is ((TMode=0 &     c0707=0)
+ 	|   (TMode=1 & thv_c0707=0))
+-	& Dd & Sm { Dd = float2float(Sm:2); }
++	& Dd & Sm { Dd = SimFPConvert(Sm:2); fpscr = SimFPStatus(fpscr); }
+ vcvt_bt6416_op:	"t"  is ((TMode=0 &     c0707=1)
+ 	|   (TMode=1 & thv_c0707=1))
+-	& Dd & Sm { w:2 = Sm(2); Dd = float2float(w); }
++	& Dd & Sm { w:2 = Sm(2); Dd = SimFPConvert(w); fpscr = SimFPStatus(fpscr); }
+ 
+ vcvt_bt1632_op:	"b"  is ((TMode=0 &     c0707=0)
+ 	|   (TMode=1 & thv_c0707=0))
+-	& Sd & Sm { Sd[0,16] = float2float(Sm); }
++	& Sd & Sm { Sd[0,16] = SimFPConvert(Sm); fpscr = SimFPStatus(fpscr); }
+ vcvt_bt1632_op:	"t"  is ((TMode=0 &     c0707=1)
+ 	|   (TMode=1 & thv_c0707=1))
+-	& Sd & Sm { tmp:2 = float2float(Sm); Sd = (zext(tmp)<<16) | zext(Sd[0,16]); }
++	& Sd & Sm { tmp:2 = SimFPConvert(Sm); Sd = (zext(tmp)<<16) | zext(Sd[0,16]); fpscr = SimFPStatus(fpscr); }
+ 
+ vcvt_bt1664_op:	"b"  is ((TMode=0 &     c0707=0)
+ 	|   (TMode=1 & thv_c0707=0))
+-	& Sd & Dm { Sd[0,16] = float2float(Dm); }
++	& Sd & Dm { Sd[0,16] = SimFPConvert(Dm); fpscr = SimFPStatus(fpscr); }
+ vcvt_bt1664_op:	"t"  is ((TMode=0 &     c0707=1)
+ 	|   (TMode=1 & thv_c0707=1))
+-	& Sd & Dm { tmp:2 = float2float(Dm); Sd = (zext(tmp)<<16) | zext(Sd[0,16]); }
++	& Sd & Dm { tmp:2 = SimFPConvert(Dm); Sd = (zext(tmp)<<16) | zext(Sd[0,16]); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.67 p8023 A1 cases op:sz = 00 (c1616, c0808)
+ # F6.1.76 p8044 A1 cases op:sz = 00 (c1616, c0808)
+@@ -1783,43 +1783,43 @@
+ :vmaxnm^".f32"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b00 &     c0811=0b1111 &     c0404=1 &     c0606=0)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b00 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=0))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMaxNum(Dn, Dm); }
++	{ Dd = FPMaxNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A1/T1 Q = 1 (c0606)
+ :vmaxnm^".f32"		Qd,Qn,Qm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b00 &     c0811=0b1111 &     c0404=1 &     c0606=1)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b00 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=1))
+ 	& Qd & Qn & Qm
+-	{ Qd = FPMaxNum(Qn, Qm); }
++	{ Qd = FPMaxNum(Qn, Qm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A1/T1 Q = 0 (c0606)
+ :vmaxnm^".f16"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b01 &     c0811=0b1111 &     c0404=1 &     c0606=0)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b01 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=0))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMaxNum(Dn, Dm); }
++	{ Dd = FPMaxNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A1/T1 Q = 1 (c0606)
+ :vmaxnm^".f16"		Qd,Qn,Qm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b01 &     c0811=0b1111 &     c0404=1 &     c0606=1)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b01 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=1))
+ 	& Qd & Qn & Qm
+-	{ Qd = FPMaxNum(Qn, Qm); }
++	{ Qd = FPMaxNum(Qn, Qm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A2/T2 size = 01 (c0809)
+ :vmaxnm^".f16"		Sd,Sn,Sm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=0 &     c0404=0 &     c0809=0b01)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=0 & thv_c0404=0 & thv_c0809=0b01))
+ 	& Sd & Sn & Sm
+-	{ Sd = FPMaxNum(Sn, Sm); }
++	{ Sd = FPMaxNum(Sn, Sm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A2/T2 size = 10 (c0809)
+ :vmaxnm^".f32"		Sd,Sn,Sm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=0 &     c0404=0 &     c0809=0b10)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=0 & thv_c0404=0 & thv_c0809=0b10))
+ 	& Sd & Sn & Sm
+-	{ Sd = FPMaxNum(Sn, Sm); }
++	{ Sd = FPMaxNum(Sn, Sm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.117 p8178 A2/T2 size = 11 (c0809)
+ :vmaxnm^".f64"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=0 &     c0404=0 &     c0809=0b11)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=0 & thv_c0404=0 & thv_c0809=0b11))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMaxNum(Dn, Dm); }
++	{ Dd = FPMaxNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ @if defined(VERSION_8M)
+ # (DDI0553B) C2.4.371 p. 1185 VMAXNM, VMAXNMA (floating-point) T2
+@@ -1872,43 +1872,43 @@
+ :vminnm^".f32"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b10 &     c0811=0b1111 &     c0404=1 &     c0606=0)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b10 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=0))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMinNum(Dn, Dm); }
++	{ Dd = FPMinNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A1/T1 Q = 1 (c0606)
+ :vminnm^".f32"		Qd,Qn,Qm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b10 &     c0811=0b1111 &     c0404=1 &     c0606=1)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b10 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=1))
+ 	& Qd & Qn & Qm
+-	{ Qd = FPMinNum(Qn, Qm); }
++	{ Qd = FPMinNum(Qn, Qm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A1/T1 Q = 0 (c0606)
+ :vminnm^".f16"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b11 &     c0811=0b1111 &     c0404=1 &     c0606=0)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b11 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=0))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMinNum(Dn, Dm); }
++	{ Dd = FPMinNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A1/T1 Q = 1 (c0606)
+ :vminnm^".f16"		Qd,Qn,Qm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b00110 &     c2021=0b11 &     c0811=0b1111 &     c0404=1 &     c0606=1)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11110 & thv_c2021=0b11 & thv_c0811=0b1111 & thv_c0404=1 & thv_c0606=1))
+ 	& Qd & Qn & Qm
+-	{ Qd = FPMinNum(Qn, Qm); }
++	{ Qd = FPMinNum(Qn, Qm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A2/T2 size = 01 (c0809)
+ :vminnm^".f16"		Sd,Sn,Sm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=1 &     c0404=0 &     c0809=0b01)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & thv_c0809=0b01))
+ 	& Sd & Sn & Sm
+-	{ Sd = FPMinNum(Sn, Sm); }
++	{ Sd = FPMinNum(Sn, Sm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A2/T2 size = 10 (c0809)
+ :vminnm^".f32"		Sd,Sn,Sm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=1 &     c0404=0 &     c0809=0b10)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & thv_c0809=0b10))
+ 	& Sd & Sn & Sm
+-	{ Sd = FPMinNum(Sn, Sm); }
++	{ Sd = FPMinNum(Sn, Sm); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.120 p8178 A2/T2 size = 11 (c0809)
+ :vminnm^".f64"		Dd,Dn,Dm              is ((TMode=0 & ARMcond=0 &     c2831=0b1111 &     c2327=0b11101 &     c2021=0b00 &     c1011=0b10 &     c0606=1 &     c0404=0 &     c0809=0b11)
+ 	|   (TMode=1 & thv_c2831=0b1111 & thv_c2327=0b11101 & thv_c2021=0b00 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & thv_c0809=0b11))
+ 	& Dd & Dn & Dm
+-	{ Dd = FPMinNum(Dn, Dm); }
++	{ Dd = FPMinNum(Dn, Dm); fpscr = SimFPStatus(fpscr); }
+ 
+ @if defined(VERSION_8M)
+ # (DDI0553B) C2.4.376 p. 1196 VMINNM, VMINNMA (floating-point) T2
+@@ -2513,13 +2513,13 @@
+ :vrint^vrint_simd_RM^".f32"	Dd,Dm     is ((TMode=0 &     c2331=0b111100111 &     c2021=0b11 &     c1819=0b10 &     c1617=0b10 &     c1011=0b01 & ((    c0707=0 &     c0909=0) | (    c0707=1 &     c0909=1) | (    c0707=1 &     c0909=0)) &     c0404=0 &     c0606=0)
+ 	|   (TMode=1 & thv_c2331=0b111111111 & thv_c2021=0b11 & thv_c1819=0b10 & thv_c1617=0b10 & thv_c1011=0b01 & ((thv_c0707=0 & thv_c0909=0) | (thv_c0707=1 & thv_c0909=1) | (thv_c0707=1 & thv_c0909=0)) & thv_c0404=0 & thv_c0606=0))
+ 	& vrint_simd_RM & vrint_simd_exact & vrint_simd_ixf & Dd & Dm
+-	{ Dd = FPRoundInt(Dm, 32:1, vrint_simd_RM, 0:1); build vrint_simd_ixf; }
++	{ Dd = FPRoundInt(Dm, 32:1, vrint_simd_RM, 0:1); build vrint_simd_ixf; fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.199,201,203,205,208,210 p8396,8400,8404,8408,8414,8420 Q = 1 (c0606)
+ :vrint^vrint_simd_RM^".f32"	Qd,Qm     is ((TMode=0 &     c2331=0b111100111 &     c2021=0b11 &     c1819=0b10 &     c1617=0b10 &     c1011=0b01 &     c0404=0 &     c0606=1)
+ 	|   (TMode=1 & thv_c2331=0b111111111 & thv_c2021=0b11 & thv_c1819=0b10 & thv_c1617=0b10 & thv_c1011=0b01 & thv_c0404=0 & thv_c0606=1))
+ 	& vrint_simd_RM & vrint_simd_exact & vrint_simd_ixf & Qd & Qm
+-	{ Qd = FPRoundInt(Qm, 32:1, vrint_simd_RM, 0:1); build vrint_simd_ixf; }
++	{ Qd = FPRoundInt(Qm, 32:1, vrint_simd_RM, 0:1); build vrint_simd_ixf; fpscr = SimFPStatus(fpscr); }
+ 
+ vrint_fp_RM: "a"  is ((TMode=0 &     c1617=0b00)
+ 	|   (TMode=1 & thv_c1617=0b00)) { export $(FPRounding_TIEAWAY); }
+@@ -2537,13 +2537,13 @@
+ :vrint^vrint_fp_RM^".f32"	Sd,Sm       is ((TMode=0 & ARMcond=0 & c2331=0b111111101 &     c1821=0b1110 &     c1011=0b10 &     c0607=0b01 &     c0404=0 &     c0809=0b10)
+ 	|   (TMode=1 & thv_c2331=0b111111101 & thv_c1821=0b1110 & thv_c1011=0b10 & thv_c0607=0b01 & thv_c0404=0 & thv_c0809=0b10))
+ 	& vrint_fp_RM & Sd & Sm
+-	{ Sd = FPRoundInt(Sm, 32:1, vrint_fp_RM, 0:1); }
++	{ Sd = FPRoundInt(Sm, 32:1, vrint_fp_RM, 0:1); fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.200,202,204,206 p8398,8402,8406,8410 size = 11 (c0809)
+ :vrint^vrint_fp_RM^".f64"	Dd,Dm       is ((TMode=0 & ARMcond=0 & c2331=0b111111101 &     c1821=0b1110 &     c1011=0b10 &     c0607=0b01 &     c0404=0 &     c0809=0b11)
+ 	|   (TMode=1 & thv_c2331=0b111111101 & thv_c1821=0b1110 & thv_c1011=0b10 & thv_c0607=0b01 & thv_c0404=0 & thv_c0809=0b11))
+ 	& vrint_fp_RM & Dd & Dm
+-	{ Dd = FPRoundInt(Dm, 32:1, vrint_fp_RM, 0:1); }
++	{ Dd = FPRoundInt(Dm, 32:1, vrint_fp_RM, 0:1); fpscr = SimFPStatus(fpscr); }
+ 
+ vrint_rxz_RM: "r"  is ((TMode=0 &     c1616=0 &     c0707=0)
+ 	|   (TMode=1 & thv_c1616=0 & thv_c0707=0)) { tmp:1 = $(FPSCR_RMODE); export tmp; }
+@@ -2562,22 +2562,22 @@
+ 	|   (TMode=1 & (thv_c1616=0 | thv_c0707=1))) { export 0:1; }
+ 
+ vrint_rxz_ixf:  is ((TMode=0 &     c1616=1 &     c0707=0)
+-	|   (TMode=1 & thv_c1616=1 & thv_c0707=0))    { $(FPEXC_IXF) = FPConvertInexact(); }
++	|   (TMode=1 & thv_c1616=1 & thv_c0707=0))    { }
+ 
+ vrint_rxz_ixf:  is ((TMode=0 & (    c1616=0 |     c0707=1))
+ 	|   (TMode=1 & (thv_c1616=0 | thv_c0707=1))) { }
+ 
+ # F6.1.207,209,211 p8412,8416,8420 A1 size = 10 (c0809)
+-:vrint^vrint_rxz_RM^COND^".f32"	Sd,Sm is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b110 &     c1718=0b11 &     c1011=0b10 &     c0606=1 &     c0404=0 & ((    c1616=0) | (    c1616=1 &     c0707=0)) &     c0809=0b10)
+-	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b110 & thv_c1718=0b11 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & ((thv_c1616=0) | (thv_c1616=1 & thv_c0707=0)) & thv_c0809=0b10))
++:vrint^vrint_rxz_RM^COND^".f32"	Sd,Sm is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b110 &     c1718=0b11 &     c1011=0b10 &     c0606=1 &     c0404=0 & (    c1616=0 |     c0707=0) &     c0809=0b10)
++	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b110 & thv_c1718=0b11 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & (thv_c1616=0 | thv_c0707=0) & thv_c0809=0b10))
+ 	& vrint_rxz_RM & vrint_rxz_exact & vrint_rxz_ixf & COND & Sd & Sm
+-	{ build COND; Sd = FPRoundInt(Sm, 32:1, vrint_rxz_RM, vrint_rxz_exact); build vrint_rxz_ixf; }
++	{ build COND; Sd = FPRoundInt(Sm, 32:1, vrint_rxz_RM, vrint_rxz_exact); build vrint_rxz_ixf; fpscr = SimFPStatus(fpscr); }
+ 
+ # F6.1.207,209,211 p8412,8416,8420 A1 size = 11 (c0809)
+-:vrint^vrint_rxz_RM^COND^".f64"	Dd,Dm is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b110 &     c1718=0b11 &     c1011=0b10 &     c0606=1 &     c0404=0 & ((    c1616=0) | (    c1616=1 &     c0707=0)) &     c0809=0b11)
+-	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b110 & thv_c1718=0b11 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & ((thv_c1616=0) | (thv_c1616=1 & thv_c0707=0)) & thv_c0809=0b11))
++:vrint^vrint_rxz_RM^COND^".f64"	Dd,Dm is ((TMode=0 &        ARMcond=1 &     c2327=0b11101 &     c1921=0b110 &     c1718=0b11 &     c1011=0b10 &     c0606=1 &     c0404=0 & (    c1616=0 |     c0707=0) &     c0809=0b11)
++	|   (TMode=1 & thv_c2831=0b1110 & thv_c2327=0b11101 & thv_c1921=0b110 & thv_c1718=0b11 & thv_c1011=0b10 & thv_c0606=1 & thv_c0404=0 & (thv_c1616=0 | thv_c0707=0) & thv_c0809=0b11))
+ 	& vrint_rxz_RM & vrint_rxz_exact & vrint_rxz_ixf & COND & Dd & Dm
+-	{ build COND; Dd = FPRoundInt(Dm, 32:1, vrint_rxz_RM, vrint_rxz_exact); build vrint_rxz_ixf; }
++	{ build COND; Dd = FPRoundInt(Dm, 32:1, vrint_rxz_RM, vrint_rxz_exact); build vrint_rxz_ixf; fpscr = SimFPStatus(fpscr); }
+ 
+ @if defined(VERSION_8M)
+ # C2.4.463 VRMLALDAVH

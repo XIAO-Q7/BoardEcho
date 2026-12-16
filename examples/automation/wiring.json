@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    { "op": "at", "position": 12000 },
+    { "op": "input", "input": { "kind": "press", "part": "b1", "value": true } },
+    { "op": "at", "position": 24000 },
+    { "op": "edges", "pin": "gpioc.13", "from": 12000, "equals": ["high"] },
+    { "op": "edges", "pin": "gpiob.0", "from": 12000, "equals": ["high"] },
+    { "op": "part", "part": "ld1", "field": "on", "equals": true }
+  ]
+}

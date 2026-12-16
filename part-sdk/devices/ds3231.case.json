@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "target": "stm32f429zi",
+  "steps": [
+    {
+      "op": "waitUart",
+      "port": "usart1",
+      "text": "OK",
+      "until": 18000000,
+      "poll": 16384
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "ticks",
+      "equals": 1
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "alarms",
+      "equals": 1
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "date",
+      "equals": 29
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "month",
+      "equals": 2
+    },
+    {
+      "op": "part",
+      "part": "chip",
+      "field": "second",
+      "equals": 0
+    },
+    {
+      "op": "memory",
+      "address": 536870912,
+      "hex": "1c0000003b0000001d0000000000000009000000"
+    },
+    {
+      "op": "edges",
+      "pin": "gpiod.3",
+      "from": 1,
+      "equals": ["low", "high"]
+    }
+  ]
+}

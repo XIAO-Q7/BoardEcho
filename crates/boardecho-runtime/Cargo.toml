@@ -1,0 +1,24 @@
+[package]
+name = "boardecho-runtime"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+native-host = ["sim-probe/jit", "dep:wasmi"]
+
+[[bin]]
+name = "boardecho-board"
+path = "src/bin/board.rs"
+required-features = ["native-host"]
+
+[dependencies]
+addr2line = { version = "0.26.1", default-features = false }
+sim-probe = { path = "../sim-probe", default-features = false }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmi = { version = "2.0.6", optional = true, default-features = false, features = ["stable", "std", "validate"] }

@@ -1,0 +1,31 @@
+{
+  "target": "stm32u585ci",
+  "board": {
+    "parts": [
+      {
+        "id": "lcd",
+        "type": "st7789",
+        "params": {
+          "width": 96,
+          "height": 64,
+          "ips": false,
+          "bgr_panel": false
+        }
+      }
+    ],
+    "nets": [
+      { "pins": ["gpioa.4", "lcd.CS"] },
+      { "pins": ["gpioa.5", "lcd.SCL"] },
+      { "pins": ["gpioa.7", "lcd.SDA"] },
+      { "pins": ["gpiob.0", "lcd.DC"] },
+      { "pins": ["gpiob.1", "lcd.RES"] },
+      { "pins": ["gpiob.2", "lcd.BLK"] }
+    ]
+  },
+  "layout": {
+    "mcu": { "x": 0, "y": 0 },
+    "lcd": { "x": 360, "y": -20 },
+    "led": { "x": 640, "y": 40 },
+    "key": { "x": -290, "y": 80 }
+  }
+}
