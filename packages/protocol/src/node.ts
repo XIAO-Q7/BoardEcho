@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WasiKernelCore } from './core.js';
+import { instantiateMemoryWasi } from './memory-wasi.js';
 import { GdbRspTcpBridge } from './gdb.js';
 export { GdbRspTcpBridge };
 export class WasiKernelNode extends WasiKernelCore {
@@ -12,16 +13,27 @@ export class WasiKernelNode extends WasiKernelCore {
   private constructor(
     instance: WebAssembly.Instance,
     plugins: PartPluginHost,
-    private root: string,
+    private root: string | ((filename: string, bytes: Uint8Array) => void),
   ) {
     super(instance.exports, plugins);
   }
   static async create(vendor = defaultVendor()) {
+    let core: WasiKernelNode;
+    const plugins = new PartPluginHost((op, args) => core.call(op, args));
+    if (process.platform === 'win32') {
+      // Windows uvwasi returns ENOSYS for directory enumeration. Use the same
+      // per-session filesystem as the browser, never skip resource validation.
+      const [wasm, arm, xtensa] = await Promise.all([
+        readFile(join(vendor, 'core.wasm')),
+        readFile(join(vendor, 'processors.json'), 'utf8'),
+        readFile(join(vendor, 'esp32s3-processors.json'), 'utf8'),
+      ]);
+      const memory = await instantiateMemoryWasi(wasm, JSON.parse(arm), JSON.parse(xtensa), plugins);
+      return (core = new WasiKernelNode(memory.instance, plugins, memory.writeFirmware));
+    }
     const root = await prepareProcessors(vendor);
     try {
       const wasi = new WASI({ version: 'preview1', preopens: { '.': root } });
-      let core: WasiKernelNode;
-      const plugins = new PartPluginHost((op, args) => core.call(op, args));
       const { instance } = await WebAssembly.instantiate(await readFile(join(vendor, 'core.wasm')), {
         ...wasi.getImportObject(),
         ...plugins.imports(),
@@ -57,7 +69,8 @@ export class WasiKernelNode extends WasiKernelCore {
   }
   async writeFirmware(filename: string, bytes: Uint8Array) {
     if (!/^[\w-]+\.(elf|hex|bin)$/i.test(filename)) throw Error('Invalid firmware filename');
-    await writeFile(join(this.root, filename), bytes);
+    if (typeof this.root === 'string') await writeFile(join(this.root, filename), bytes);
+    else this.root(filename, bytes);
     return filename;
   }
   async startGdbTcpServer(port = 3333, host = '127.0.0.1') {
@@ -67,7 +80,7 @@ export class WasiKernelNode extends WasiKernelCore {
   }
   async dispose() {
     await this.bridge?.close();
-    await rm(this.root, { recursive: true, force: true });
+    if (typeof this.root === 'string') await rm(this.root, { recursive: true, force: true });
   }
 }
 // The CommonJS extension supplies its installed asset directory explicitly and

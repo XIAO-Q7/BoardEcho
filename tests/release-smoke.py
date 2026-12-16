@@ -64,7 +64,9 @@ def native(folder, target, work):
             proc = sp.run(cmd, cwd=work, stdout=sp.PIPE, timeout=60)
             data = json.loads(proc.stdout)
             if proc.returncode != int(expected == 'failed') or data.get('status') != expected or data.get('backend') != engine:
-                raise ValueError(f'{engine} {case}: unexpected result {data.get("status")}')
+                failure = data.get('failure') or {}
+                message = failure.get('message') or data.get('message', '')
+                raise ValueError(f'{engine} {case}: unexpected result {data.get("status")} ({message[:300]})')
             digests.append(data['digest'])
         if digests[0] != digests[1]:
             raise ValueError(f'{target}: {case} cross-engine mismatch')

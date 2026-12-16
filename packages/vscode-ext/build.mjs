@@ -14,6 +14,9 @@ await build({
   define: { 'import.meta.url': 'undefined' },
 });
 await cp('../../vendor/kernel', 'dist/kernel', { recursive: true });
+for (const notice of ['WASI-shim-APACHE', 'WASI-shim-MIT']) {
+  await cp(`../web-app/public/notices/${notice}`, `dist/notices/${notice}`);
+}
 await cp(
   new URL('LICENSE.md', import.meta.resolve('jsonc-parser/package.json')),
   'dist/notices/jsonc-parser-LICENSE.md',
