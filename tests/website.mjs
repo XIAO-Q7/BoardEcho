@@ -11,8 +11,10 @@ const files = new Set(readdirSync(root, { recursive: true }));
 for (const name of ['LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE']) {
   assert.deepEqual(readFileSync(resolve(root, 'kit', name)), readFileSync(name), name);
 }
-assert.deepEqual(readFileSync(resolve(root, 'lab/notices/Monaco-ThirdPartyNotices.txt')),
-  readFileSync('node_modules/monaco-editor/ThirdPartyNotices.txt'));
+assert.deepEqual(
+  readFileSync(resolve(root, 'lab/notices/Monaco-ThirdPartyNotices.txt')),
+  readFileSync('node_modules/monaco-editor/ThirdPartyNotices.txt'),
+);
 const errors = [];
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -71,8 +73,8 @@ try {
   await page.goto(base);
   await ready();
   assert.ok(page.url().includes('/zh/'));
-  for (const colorScheme of ['dark','light']) {
-    await page.emulateMedia({colorScheme});
+  for (const colorScheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme });
     const background = await $('html').evaluate((e) => getComputedStyle(e).backgroundColor);
     assert.equal(Number(background.match(/\d+/g)[1]) > 150, colorScheme === 'light');
     await ready();
@@ -198,15 +200,15 @@ try {
     const scenarios = $('#scenarios li');
     assert.equal(await scenarios.count(), demos.length);
     for (const [i, markers] of [
-      ['GPDMA1', 'SPI1_TXDR', 'PA5', 'PA7', 'PA4', 'ST7789', '0x2C'],
-      ['SW1', 'PD4', 'bus_drv', 'X', 'NaN', 'FPSCR=1'],
-      ['MPU-9250', 'PB8', 'PB9', '0x68', 'ST7789'],
+      ['DMA', 'SPI', 'ST7789', 'KEY'],
+      ['X', 'NaN', 'FPSCR', 'PC', 'CFSR', 'JSON'],
+      ['3D', 'I²C', 'ST7789'],
     ].entries()) {
       const content = await scenarios.nth(i).innerText();
-      for (const marker of markers) assert.ok(content.includes(marker), `Missing ${marker} in ${lang} scenario`);
+      for (const marker of markers)
+        assert.ok(content.includes(marker), `Missing ${marker} in ${lang} scenario`);
     }
-    const evidence = await $('#scenarios .case-evidence').innerText();
-    for (const field of ['PC', 'LR', 'SP', 'CFSR', 'JSON']) assert.ok(evidence.includes(field));
+    assert.equal(await $('#scenarios a[href="debug.html#fault"]').count(), 1);
     assert.deepEqual(
       await $('#scenarios img').evaluateAll((images) =>
         images.map((img) => [img.naturalWidth, img.naturalHeight]),
@@ -222,7 +224,11 @@ try {
       await page.emulateMedia({ colorScheme: scheme });
       for (const width of [320, 390, 768, 820, 1024, 1440]) {
         await page.setViewportSize({ width, height: 820 });
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${lang} ${scheme}`);
+        assert.equal(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+          `${lang} ${scheme}`,
+        );
         assert.ok(
           await links.evaluateAll((items) =>
             items.every((a) => {
@@ -236,8 +242,13 @@ try {
     for (const [i, id] of demos.entries()) {
       await links.nth(i).click();
       await page.waitForURL(base + 'lab/?demo=' + id);
-      await page.getByTestId('loaded-image').filter({ hasText: id + '.elf' }).waitFor();
-      await $('.state-pill').filter({ hasText: /就绪|Ready/ }).waitFor();
+      await page
+        .getByTestId('loaded-image')
+        .filter({ hasText: id + '.elf' })
+        .waitFor();
+      await $('.state-pill')
+        .filter({ hasText: /就绪|Ready/ })
+        .waitFor();
       await page.goBack();
       await page.waitForURL(base + lang + '/about.html');
     }

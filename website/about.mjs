@@ -10,62 +10,74 @@ function scenarios(t) {
     {
       id: 'u585-st7789-spi-dma',
       board: 'STM32U585CI · SPI1',
-      title: t('屏幕一片黑，数据发出去了吗？', 'Blank screen. Did the bytes get out?'),
+      title: t('屏幕一片黑，数据到底发出去没有？', 'Blank screen. Did the data go out?'),
       preview:
         frame('spi-plasma', t('松开 KEY', 'KEY released'), t('彩色渐变图案', 'Color gradient')) +
         frame('spi-checker', t('按住 KEY', 'KEY held'), t('棋盘格图案', 'Checkerboard pattern')),
       action: t(
-        '按住 KEY，虚拟 ST7789 会从渐变切到棋盘格。遇到黑屏，暂停查外设寄存器：GPDMA1 通道 0 的目标地址是否指向 SPI1 的发送寄存器 <code>SPI1_TXDR</code>？',
-        'Hold KEY to switch the ST7789 from a gradient to a checkerboard. If the screen stays blank, pause and inspect the peripheral registers. Does GPDMA1 channel 0 target the SPI1 transmit register <code>SPI1_TXDR</code>?',
+        '屏幕点不亮时，最烦的是分不清错在 DMA 配置、总线时序还是屏幕初始化。在 BoardEcho 里不用焊飞线架逻辑分析仪，暂停就能核对外设和 DMA 寄存器，再切到内置逻辑分析仪看 SPI 波形和写显存命令，一路对照到虚拟 ST7789 画面——卡在哪一层一眼就能看穿。',
+        'When a display stays blank, it is hard to tell whether DMA, bus timing or display init is to blame. In BoardEcho you skip the jumper wires: pause to inspect peripheral and DMA registers, decode the SPI trace and pixel writes in the built-in logic analyzer, and compare straight against the virtual ST7789.',
       ),
       observe: t(
-        '不用接飞线。在逻辑分析仪依次添加 PA5（时钟）、PA7（数据）、PA4（片选），用 SPI 模式 0 解码波形。若片选拉低时能看到写显存命令 <code>0x2C</code> 和像素数据，再查屏幕接线和初始化。',
-        'No probes needed. Add PA5 (clock), PA7 (data) and PA4 (chip select) in that order in Logic Analyzer. Decode the trace in SPI mode 0. If you see <code>0x2C</code> and pixel data with CS low, check display wiring and initialization next.',
+        '点进实验按住 KEY，就能实时切换图案，并对照每一次刷屏传输。',
+        'Open the lab and hold KEY to switch patterns live while following each screen transfer.',
       ),
       link: t('打开 SPI 刷屏实验', 'Open the SPI display lab'),
     },
     {
       id: 'f429-diagnostics-lab',
-      board: 'STM32F429ZI · GPIO / FPU',
-      title: t('引脚冲突，还是程序崩了？', 'Pin conflict or CPU fault?'),
-      preview: `<div class="case-readout"><samp>PD4 = 0 &nbsp; bus_drv = 1</samp>
+      board: t('STM32F429ZI · 诊断与异常', 'STM32F429ZI · Diagnostics'),
+      title: t('真板不敢试的冲突和异常，在仿真里放心查', 'Test pin conflicts and faults safely'),
+      preview: `<div class="case-readout"><samp>PD4 = 0 &nbsp; EXT = 1</samp>
         <strong>${t('冲突', 'Conflict')} <b>X</b></strong><samp>0/0 → NaN &nbsp; FPSCR=1</samp></div>`,
       action: t(
-        '只在仿真里试：打开 SW1，固件把 PD4 拉低，外部开关 bus_drv 仍输出高电平。红灯 LD3 亮起，PD4 的四态逻辑值变成 <code>X</code>（冲突）。打开「诊断」查看冲突记录。',
-        'In simulation only, turn on SW1. Firmware drives PD4 low while bus_drv holds it high. The red LD3 lights up and PD4 reads <code>X</code> in four-state logic. Open Diagnostics to see the conflict.',
+        '两个输出引脚互相对顶，在真板上不敢随便试，轻则读数错乱、重则烧坏 IO；在仿真里拨一下开关就能安全复现，引脚会直接标出四态冲突 <code>X</code> 并记进诊断日志。遇到浮点 0/0 等未崩溃的异常，也能从串口和状态标志（NaN、FPSCR）看清程序仍在运行。',
+        'Two outputs fighting on one pin is risky on real hardware, where it can corrupt readings or damage an IO. In simulation, flipping a switch reproduces it safely: the pin flags four-state conflict <code>X</code> in the diagnostics log. Non-fatal events like floating-point 0/0 (NaN, FPSCR) also show up clearly while the firmware keeps running.',
       ),
       observe: t(
-        '按下 B1，或向 USART1 发送 <code>f</code>。浮点 0/0 得到 NaN，串口打印 FPSCR=1，程序仍在跑。关掉 SW1 后发 <code>c</code> 可切换冲突，发 <code>h</code> 可查看状态和帮助。',
-        'Press B1 or send <code>f</code> to USART1. Floating-point 0/0 gives NaN, the log shows FPSCR=1 and the program keeps running. With SW1 off, send <code>c</code> to toggle the conflict or <code>h</code> for status and help.',
+        '当你自己的 Cortex-M 固件真的触发 HardFault 或 MemManage 时，诊断面板会留住<a href="debug.html#fault">第一条异常现场</a>（PC、LR、SP、CFSR），支持一键导出 JSON 交给同事复查。',
+        'When your own Cortex-M firmware actually hits a HardFault or MemManage, Diagnostics keeps the <a href="debug.html#fault">first fault record</a> (PC, LR, SP, CFSR) and exports a JSON report for teammates to review.',
       ),
       link: t('打开白盒诊断实验', 'Open the diagnostics lab'),
     },
     {
       id: 'f429-imu-tilt-display',
-      board: 'STM32F429ZI · I²C1',
-      title: t('板子还没到，怎么调地平线？', 'No board yet. Does the horizon tilt?'),
+      board: t('STM32F429ZI · 姿态传感器', 'STM32F429ZI · IMU sensor'),
+      title: t('板子还没到，怎么调姿态仪和滤波算法？', 'Tune an IMU display before the board arrives'),
       preview:
-        frame('imu-level', t('水平', 'Level'), t('屏幕上的地平线居中放平', 'A level horizon on the display')) +
-        frame('imu-tilt', t('向 +X 倾斜', 'Tilt +X'), t('屏幕上的地平线倾斜', 'The horizon tilts on the display')),
+        frame(
+          'imu-level',
+          t('水平', 'Level'),
+          t('屏幕上的地平线居中放平', 'A level horizon on the display'),
+        ) +
+        frame(
+          'imu-tilt',
+          t('向 +X 倾斜', 'Tilt +X'),
+          t('屏幕上的地平线倾斜', 'The horizon tilts on the display'),
+        ),
       action: t(
-        '拖动 3D IMU，或调节加速度 X 滑块，看 ST7789 上的地平线怎么倾斜。用逻辑分析仪采集 PB8（SCL）和 PB9（SDA），看固件怎样通过 I²C1 读取 MPU-9250（地址 0x68）。',
-        'Drag the 3D IMU or move the Accel X slider and watch the horizon tilt on the ST7789. Capture PB8 (SCL) and PB9 (SDA) in Logic Analyzer to see I²C1 reads from the MPU-9250 at address 0x68.',
+        '靠手晃开发板测传感器，杜邦线容易松，而且每次晃的角度不一样，改完滤波参数根本没法公平对比。在这里直接拖动 3D 姿态模块，或一键切换「水平 / 向 +X 倾斜」，就能给同一组可重复的输入。',
+        'Tilting a real board by hand loosens jumper wires and never repeats the exact same angle, making filter tuning hard to compare. Drag the 3D IMU here—or switch between Level and Tilt +X—to feed repeatable inputs every time.',
       ),
       observe: t(
-        '想比较两版固件，不必凭手感晃两次板子。每次先点「水平」，再点「向 +X 倾斜」，等画面稳定后对比串口读数和地平线斜率。',
-        'To compare two builds, skip the guesswork of tilting a board by hand. Click Level, then Tilt +X for each build. Once the image settles, compare the serial readings and the slope of the horizon.',
+        '你可以同步观察 I²C 传感器通信、串口读数和 ST7789 屏幕上的地平线偏角，板子回厂前就能把驱动和显示调顺。',
+        'Watch the I²C sensor traffic, serial readings and the artificial horizon on the ST7789 together, and dial in your driver before hardware arrives.',
       ),
       link: t('打开姿态仪实验', 'Open the IMU lab'),
     },
   ];
-  return `<ol class="case-list">${labs.map((lab) => `<li>
+  return `<ol class="case-list">${labs
+    .map(
+      (lab) => `<li>
     <div class="case-preview">${lab.preview}</div>
     <div class="case-copy">
       <small>${lab.board}</small><h3>${lab.title}</h3>
       <p>${lab.action}</p><p>${lab.observe}</p>
       <a class="about-link" href="../lab/?demo=${lab.id}">${lab.link} ${arrow}</a>
     </div>
-  </li>`).join('')}</ol>`;
+  </li>`,
+    )
+    .join('')}</ol>`;
 }
 
 export function about(lang) {
@@ -114,10 +126,6 @@ export function about(lang) {
           'These images and readings come from simulation. Open a lab to load its firmware and wiring, then click Run. To catch the first bus transaction, <a href="signals.html#bus">start capturing</a> before you run.',
         )}</p>
         ${scenarios(t)}
-        <p class="case-evidence">${t(
-          '<strong>怎样留住第一次故障？</strong> 诊断示例的串口命令不会触发 CPU 故障。如果你自己的 Cortex-M 固件在处理串口输入时触发了故障，暂停后打开「诊断」，从<a href="debug.html#fault">异常历史</a>选第一条，查看 PC、LR、SP 和 CFSR，再点「导出证据」保存 JSON。',
-          '<strong>How do you preserve the first fault?</strong> The diagnostics demo has no serial command that triggers a CPU fault. If your own Cortex-M firmware faults while processing serial input, pause, open Diagnostics and select the first entry in <a href="debug.html#fault">Fault history</a>. Check PC, LR, SP and CFSR, then click Export evidence to save the JSON.',
-        )}</p>
       </section>
       <section>
         <h2 id="principles">${sections[2][1]}</h2>
@@ -156,8 +164,8 @@ export function about(lang) {
             'Right now the workbench simulates one board at a time, with STM32F429ZI, STM32U585CI and ESP32-S3 built in. Picking the right chip is only step one—check that your firmware’s boot mode and peripherals are covered in the <a href="support.html#targets">compatibility scope</a>.',
           )}</p>
           <p>${t(
-            '仿真可以查看数字波形、标出引脚冲突，或给传感器重复施加相同输入。屏幕排线上的信号质量、冲突电流和传感器的零点漂移，仍要在实板上测量。不要在真板上故意让两个输出脚对驱。',
-            'Simulation can show digital traces, flag conflicting drivers and repeat sensor inputs. Display cable signal quality, contention current and sensor drift still need physical measurements. Never deliberately drive two real outputs against each other.',
+            '仿真可以查看数字波形、标出引脚冲突，或给传感器重复施加相同输入。屏幕排线上的信号质量、冲突电流和传感器的零点漂移，仍要在实板上测量——请勿在真板上故意让两个输出引脚互相短接。',
+            'Simulation can show digital traces, flag conflicting drivers and repeat sensor inputs. Display cable signal quality, contention current and sensor drift still need physical measurements—never deliberately short two real outputs against each other.',
           )}</p>
           <div class="actions"><a class="primary" href="../lab/?demo=f429-button-led-uart">${t('试试按键点灯', 'Try the button lab')} ${arrow}</a><a class="secondary" href="samples.html">${t('浏览全部示例', 'All examples')}</a></div>
         </div>

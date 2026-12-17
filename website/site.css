@@ -716,16 +716,13 @@ footer strong {
 .about section p + h3 {
   margin-top: 30px;
 }
-.case-list,
-.case-evidence {
-  grid-column: 1 / -1;
-}
 .case-list {
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   padding: 0;
-  margin: 26px 0 20px;
+  margin: 26px 0 6px;
   list-style: none;
 }
 .case-list li {
@@ -784,9 +781,6 @@ footer strong {
 .about-link {
   margin-top: auto;
   padding-top: 10px;
-}
-.case-evidence {
-  font-size: 16px;
 }
 @media (min-width: 801px) and (max-width: 999px) {
   .case-list {
