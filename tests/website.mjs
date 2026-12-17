@@ -34,6 +34,7 @@ const server = createServer((req, res) => {
     css: 'text/css',
     wasm: 'application/wasm',
     svg: 'image/svg+xml',
+    png: 'image/png',
     json: 'application/json',
   };
   res.setHeader('Content-Type', types[relative.split('.').pop()] ?? 'application/octet-stream');
@@ -187,15 +188,68 @@ try {
     await $('main a[href="about.html"]').click();
     await page.waitForURL(base + lang + '/about.html');
     assert.match(await $('h1').innerText(), lang === 'zh' ? /关于 BoardEcho/ : /About BoardEcho/);
-    assert.deepEqual(await $('figure samp').allTextContents(), ['R+-', 'R-+', 'R']);
+    const demos = ['u585-st7789-spi-dma', 'f429-diagnostics-lab', 'f429-imu-tilt-display'];
+    const links = $('#scenarios a[href*="?demo="]');
+    assert.deepEqual(
+      await links.evaluateAll((items) => items.map((a) => a.href)),
+      demos.map((id) => base + 'lab/?demo=' + id),
+    );
+    assert.doesNotMatch(await $('.about').innerText(), /旋钮|编码器|encoder|R\+-|R-\+/i);
+    const scenarios = $('#scenarios li');
+    assert.equal(await scenarios.count(), demos.length);
+    for (const [i, markers] of [
+      ['GPDMA1', 'SPI1_TXDR', 'PA5', 'PA7', 'PA4', 'ST7789', '0x2C'],
+      ['SW1', 'PD4', 'bus_drv', 'X', 'NaN', 'FPSCR=1'],
+      ['MPU-9250', 'PB8', 'PB9', '0x68', 'ST7789'],
+    ].entries()) {
+      const content = await scenarios.nth(i).innerText();
+      for (const marker of markers) assert.ok(content.includes(marker), `Missing ${marker} in ${lang} scenario`);
+    }
+    const evidence = await $('#scenarios .case-evidence').innerText();
+    for (const field of ['PC', 'LR', 'SP', 'CFSR', 'JSON']) assert.ok(evidence.includes(field));
+    assert.deepEqual(
+      await $('#scenarios img').evaluateAll((images) =>
+        images.map((img) => [img.naturalWidth, img.naturalHeight]),
+      ),
+      [
+        [96, 64],
+        [96, 64],
+        [64, 48],
+        [64, 48],
+      ],
+    );
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const width of [320, 390, 768, 820, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 820 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${lang} ${scheme}`);
+        assert.ok(
+          await links.evaluateAll((items) =>
+            items.every((a) => {
+              const box = a.getBoundingClientRect();
+              return box.height >= 44 && box.left >= 0 && box.right <= innerWidth;
+            }),
+          ),
+        );
+      }
+    }
+    for (const [i, id] of demos.entries()) {
+      await links.nth(i).click();
+      await page.waitForURL(base + 'lab/?demo=' + id);
+      await page.getByTestId('loaded-image').filter({ hasText: id + '.elf' }).waitFor();
+      await $('.state-pill').filter({ hasText: /就绪|Ready/ }).waitFor();
+      await page.goBack();
+      await page.waitForURL(base + lang + '/about.html');
+    }
+    await page.setViewportSize({ width: 320, height: 820 });
     await $('main a[href="#principles"]').click();
     await $('#language').click();
     const other = lang === 'zh' ? 'en' : 'zh';
     await page.waitForURL(base + other + '/about.html#principles');
     const heading = await $('#principles').boundingBox();
     assert.ok(heading.y >= 0 && heading.y < 820, 'Translated section should be in view');
-    await $('main a[href="parts.html#files"]').click();
-    await page.waitForURL(base + other + '/parts.html#files');
+    await $('main a[href="parts.html"]').click();
+    await page.waitForURL(base + other + '/parts.html');
     await $('header a[href="about.html"]').click();
     await page.waitForURL(base + other + '/about.html');
     console.log(lang, 'product introduction, section link, SDK and language switch OK');

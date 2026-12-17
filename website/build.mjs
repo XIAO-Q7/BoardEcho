@@ -47,7 +47,8 @@ await build({
   },
 });
 for (const file of files) write('lab/' + file, readFileSync(join(lab, file)));
-for (const asset of ['mark.svg', 'site.js', 'demo.js']) copyFileSync('website/' + asset, dest(asset));
+const frames = ['spi-plasma.png', 'spi-checker.png', 'imu-level.png', 'imu-tilt.png'];
+for (const asset of ['mark.svg', 'site.js', 'demo.js', ...frames]) copyFileSync('website/' + asset, dest(asset));
 write('site.css', ['site', 'catalog'].map((name) => readFileSync(`website/${name}.css`, 'utf8')).join('\n'));
 write(
   'index.html',
