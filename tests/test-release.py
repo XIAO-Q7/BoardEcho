@@ -9,6 +9,32 @@ import release
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_product_licences(self):
+        import json
+        root = release.ROOT
+        self.assertEqual((root / 'LICENSE').read_bytes(), (root / 'LICENSE.engine').read_bytes())
+        self.assertIn('Attribution 4.0 International', (root / 'LICENSE-DOCS.txt').read_text('utf8'))
+        terms = (root / 'LICENSING.md').read_text('utf8')
+        for marker in ['Apache-2.0', 'CC BY 4.0', 'third-party', 'trademarks']:
+            self.assertIn(marker, terms)
+        lock = json.loads((root / 'package-lock.json').read_bytes())['packages']
+        for path in [root, *(root / 'packages').glob('*')]:
+            if (path / 'package.json').is_file():
+                key = '' if path == root else path.relative_to(root).as_posix()
+                self.assertEqual(json.loads((path / 'package.json').read_bytes())['license'], 'Apache-2.0')
+                self.assertEqual(lock[key]['license'], 'Apache-2.0')
+
+    def test_native_notice_coverage(self):
+        import io
+        output = io.StringIO()
+        release.write_native_licence(output, 'wasmi', '2.0.6', 'MIT/Apache-2.0', [])
+        self.assertIn('Apache License', output.getvalue())
+        output = io.StringIO()
+        release.write_native_licence(output, 'cranelift-bitset', '0.129.2', 'Apache-2.0 WITH LLVM-exception', [])
+        self.assertIn('LLVM Exceptions', output.getvalue())
+        with self.assertRaises(ValueError):
+            release.write_native_licence(io.StringIO(), 'unknown', '1.0.0', 'MIT', [])
+
     def test_only_current_tag_and_its_own_section(self):
         log = '# Changelog\n\n## [0.1.0-beta.2](https://example.org) (2026-12-16)\n\n### Fix\n\n* correct clock\n\n## 0.1.0-beta.1 (2026-12-01)\n\n* old\n'
         text = release.notes('v0.1.0-beta.2', '0.1.0-beta.2', log)

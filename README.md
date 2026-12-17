@@ -68,4 +68,6 @@ BOARDECHO_BOARD_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/boardecho-board" n
 
 ## 贡献和许可
 
-通用功能在这个仓库修改。提交变更请给出最小可复现实验、期望结果及相同输入下的前后对照，勿提交本地工具、固件镜像、构建缓存或无权分发的第三方内容。引擎原有 Apache-2.0 声明见 [LICENSE.engine](LICENSE.engine) 和 [NOTICE](NOTICE)。其他部分保留各自的声明，见 [第三方说明](examples/THIRD_PARTY_NOTICES.md)。尚未确定整仓的对外许可或开放贡献条款。
+自有程序和文档中的代码块采用 [Apache-2.0](LICENSE)，原创文章、教程文字及教学示意图采用 [CC BY 4.0](LICENSE-DOCS.txt)。已有单独许可、第三方组件及品牌标识不被重新授权，详见[许可范围](LICENSING.md)、[来源声明](NOTICE)和[示例署名](examples/THIRD_PARTY_NOTICES.md)。
+
+贡献前请先看[贡献指南](CONTRIBUTING.md)，准备最小实验、预期与相同输入下的前后对照。请勿提交构建缓存、私有镜像或无权分发的内容。贡献者保留版权，提交采用 DCO 1.1 签署。独立发行请参阅[品牌使用规则](LICENSING.md#品牌使用)。

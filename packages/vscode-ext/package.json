@@ -1,5 +1,6 @@
 {
   "name": "boardecho-workbench",
+  "license": "Apache-2.0",
   "displayName": "BoardEcho Circuit Workbench",
   "description": "Wire and debug STM32 firmware in a simulated circuit inside VS Code.",
   "version": "0.1.0-beta.1",
@@ -83,7 +84,7 @@
   },
   "scripts": {
     "bundle": "node build.mjs && vite build --config webview/vite.config.mts",
-    "vsix": "vsce package --no-dependencies --allow-missing-repository --skip-license"
+    "vsix": "vsce package --no-dependencies --allow-missing-repository"
   },
   "devDependencies": {
     "@boardecho/protocol": "*",

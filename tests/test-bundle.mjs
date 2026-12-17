@@ -18,6 +18,17 @@ try {
   assert.equal(manifest.product_version, kernel_version);
   assert.equal(features.jit, false);
   assert.deepEqual(features, manifest.features);
+  const lock = JSON.parse(await readFile('tools/dependencies.lock.json')).dependencies.find(d => d.xtensa_manifest_sha256);
+  for (const file of ['processors.json', 'esp32s3-processors.json']) {
+    const sources = JSON.parse(await readFile(`${engine}/${file}`));
+    const prefix = file === 'processors.json' ? 'Ghidra/Processors/ARM/' : 'Ghidra/Processors/xtensa/';
+    for (const [path, meta] of Object.entries(lock.patched_files)) {
+      if (!path.startsWith(prefix) || meta.upstream_sha256 === meta.sha256) continue;
+      const bytes = Buffer.from(sources[path.slice('Ghidra/'.length)], 'base64');
+      assert.ok(bytes.toString().startsWith('# Modified by BoardEcho'), `Missing modification notice: ${path}`);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), meta.sha256);
+    }
+  }
   for (const f of ['core.wasm', 'processors.json', 'esp32s3-processors.json']) {
     const data = await readFile(`${engine}/${f}`);
     assert.equal(createHash('sha256').update(data).digest('hex'), manifest.files[f].sha256);
@@ -48,6 +59,15 @@ try {
   const extra = JSON.parse(await readFile(`${web}/samples/f429-switch.circuit.json`, 'utf8'));
   assert.equal(kernel.call('validate_board', extra).ok, true);
   assert.match(await readFile(`${web}/notices/FreeRTOS-NOTICE.md`, 'utf8'), /Amazon\.com/);
+  const sampleNotice = await readFile(`${web}/notices/FreeRTOS-NOTICE.md`, 'utf8');
+  for (const year of [2025, 2026]) assert.ok(sampleNotice.includes(`Copyright ${year} Arm Limited`));
+  for (const name of ['Rust-stdlib.html.txt', 'Rust-runtime.txt', 'WASI-runtime.txt', 'ARM-certification.manifest']) {
+    const text = await readFile(`${engine}/notices/${name}`);
+    assert.ok(text.length > 0);
+    for (const dist of [web, 'packages/vscode-ext/dist']) {
+      assert.deepEqual(await readFile(`${dist}/kernel/notices/${name}`), text);
+    }
+  }
   for (const notice of ['WASI-shim-APACHE', 'WASI-shim-MIT']) {
     const data = await readFile(`${web}/notices/${notice}`);
     assert.ok((await readFile(`packages/vscode-ext/dist/notices/${notice}`)).equals(data));

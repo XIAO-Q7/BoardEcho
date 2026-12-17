@@ -161,24 +161,28 @@
           "path": "patches/ghidra-xtensa-lx7.patch",
           "sha256": "ff62a93b79c831e75fff93c55a5c92be4bcc41122f4fa03c604cd4f31fe37f69",
           "cwd": "Ghidra/Processors/xtensa/data/languages"
+        },
+        {
+          "path": "patches/ghidra-notices.patch",
+          "sha256": "118b92ce0f43d989f11db3ebae23eed939daa0987c761e979afe3f713d7c5e8b"
         }
       ],
       "patched_files": {
         "Ghidra/Processors/ARM/data/languages/ARMv8.sinc": {
           "upstream_sha256": "b5bbee3ef772841f7dd73e1ebb4eca6f34bb42e4cf13034592ed11a0df19dc5b",
-          "sha256": "513a278e4fabf05a70e5e9f0a3bc691406aa8bf92d92153f2f74e0f531688963"
+          "sha256": "a261c54886a4116780dab16847d8ed6184ce63d0066413e1c2a388d777981fb1"
         },
         "Ghidra/Processors/ARM/data/languages/ARMneon.sinc": {
           "upstream_sha256": "a60e819b3aefdfcc4385b3d2e803b4cd560ffedcdb8f5ac5edce2dc9269ee413",
-          "sha256": "0471f8f106a8b3d4b24f9b2d1a5bc78645bd05d1d0f64040217dff5ad1c0a8f1"
+          "sha256": "41b8aa8d579195f767f6659690e94d34f75eb1f2c0ebd49a286d16f2bff700b5"
         },
         "Ghidra/Processors/ARM/data/languages/ARMinstructions.sinc": {
           "upstream_sha256": "13616791e4de2736656b6ef7424d91ba255c57d23752699b162febb21134f56e",
-          "sha256": "8394cdf0bc7d7c5ecbd58a51ca2ce68879b32025a3268dae6efe47d011cd12a5"
+          "sha256": "94c707d86e01834dcee9fb2da35e04fb5955be390fc2f9713e77a50e30b9a790"
         },
         "Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc": {
           "upstream_sha256": "d98aa03f9f32b0155bdb6662e432c5a063e0e97a6899b2fde89667959ea520b4",
-          "sha256": "37d33401a0b48212ba5223f6183ca45dba286ed3e7730d9ef3802ee36d13c8c6"
+          "sha256": "92da480089d110a89598d5efd10bda71c809f4cfd525708e3e0b95cf13c58a1d"
         },
         "Ghidra/Processors/xtensa/data/languages/cust.sinc": {
           "upstream_sha256": "bdc111cfa9a76e7e88ad155d715cf1d8af7c34a58b20077a9203150932c0dde0",
@@ -186,7 +190,7 @@
         },
         "Ghidra/Processors/xtensa/data/languages/flix.sinc": {
           "upstream_sha256": "e9800437b9b4cc0a72a4af59c0a0967e2890efa2a2767fd60fd0024d2b5cabfc",
-          "sha256": "d02e13286db9964fc44d7521f906606810193c94c5734a7f1c526c3ed20858b0"
+          "sha256": "1af5fd1a9bafbc75a0c873146d2e866fb5135ece48ca6741f872f22021f8de3a"
         },
         "Ghidra/Processors/xtensa/data/languages/xtensa.cspec": {
           "upstream_sha256": "32aa69ea801b595efd6626d09b57b7dff591f7d0b528e87f47f11634f62e00a8",
@@ -210,15 +214,15 @@
         },
         "Ghidra/Processors/xtensa/data/languages/xtensaArch.sinc": {
           "upstream_sha256": "d84fe4956a17c100dc458ea493956c1091a085b09d96cc3fefc76c406f2219f6",
-          "sha256": "e97f44b2282d63c4874d87e216b411a5675ac6fc91d1ded28bf0a863e3fa8f28"
+          "sha256": "411fac7d3db17b36a735f4f50ff8442fff0203c187ce91c8214336ce50b4dfcd"
         },
         "Ghidra/Processors/xtensa/data/languages/xtensaInstructions.sinc": {
           "upstream_sha256": "d7fcfdc28dd216ba02e5b202c1c4fd61d35885c7b525e6ded7c3ab2dfa40196d",
-          "sha256": "0a6f1c092e9bc19fd87a3258fdc3f93a667db1dacf3d98a7688e163b212defdd"
+          "sha256": "97f8840ddb73db4c20accc06d152a589738b796f09a73b779ea9391bfe8ede61"
         },
         "Ghidra/Processors/xtensa/data/languages/xtensaMain.sinc": {
           "upstream_sha256": "f713284fb1562a754ebf38ead9a195d0f5b1ce85b25426d16b6ed0b047053edf",
-          "sha256": "1f48c7db17864dd8f2aa29792338b082cafb4cdcf34838f419e28f2f04aa708e"
+          "sha256": "6c1138f5eef39d5204d5ddd1c14462538c09d3958c986e851d44fd79c0c461ea"
         },
         "Ghidra/Processors/xtensa/data/languages/xtensa_be.slaspec": {
           "upstream_sha256": "23881857fec36b6932c707e692dd0d35012f6223618ea106db16fa626e46030a",
@@ -230,7 +234,7 @@
         },
         "Ghidra/Processors/xtensa/data/languages/xtensa_le.slaspec": {
           "upstream_sha256": "e480837a5e3004401c9904ee486f9cf42b24cd13eefa47a7f141e995be6e1959",
-          "sha256": "f07f4e744cd0e264ef6f03ef1dedb0bb7f8d095f4871a2a627d9779c1006ca2f"
+          "sha256": "7c0be66e13cc7fe903fa9ac715e0affd2473d34487e4a94c786e3de98919342b"
         }
       },
       "parser_fix_counts": {
@@ -239,7 +243,7 @@
       "derived_paths": {
         "Ghidra/Processors/Xtensa/": "Ghidra/Processors/xtensa/"
       },
-      "xtensa_manifest_sha256": "a6f838ea7f4dda2455178a6caf66a57539a6b1e3d20e9a2050dd3f15ad74cd80"
+      "xtensa_manifest_sha256": "77e6e6c58177e1e84751c91f0c90650cf7869d29868f139fa480890406117762"
     }
   ]
 }

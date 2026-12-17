@@ -1,0 +1,36 @@
+--- a/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMv8.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/ARM/data/languages/ARMneon.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMneon.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/ARM/data/languages/ARMinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMinstructions.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
++++ b/Ghidra/Processors/ARM/data/languages/ARMTHUMBinstructions.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/xtensa/data/languages/flix.sinc
++++ b/Ghidra/Processors/xtensa/data/languages/flix.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/xtensa/data/languages/xtensaArch.sinc
++++ b/Ghidra/Processors/xtensa/data/languages/xtensaArch.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/xtensa/data/languages/xtensaInstructions.sinc
++++ b/Ghidra/Processors/xtensa/data/languages/xtensaInstructions.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/xtensa/data/languages/xtensaMain.sinc
++++ b/Ghidra/Processors/xtensa/data/languages/xtensaMain.sinc
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.
+--- a/Ghidra/Processors/xtensa/data/languages/xtensa_le.slaspec
++++ b/Ghidra/Processors/xtensa/data/languages/xtensa_le.slaspec
+@@ -0,0 +1 @@
++# Modified by BoardEcho from Ghidra 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f; see NOTICE and tools/patches.

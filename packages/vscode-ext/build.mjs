@@ -14,6 +14,10 @@ await build({
   define: { 'import.meta.url': 'undefined' },
 });
 await cp('../../vendor/kernel', 'dist/kernel', { recursive: true });
+for (const file of ['LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE']) {
+  await cp(`../../${file}`, `dist/notices/${file}`);
+}
+await cp('../../LICENSE', 'LICENSE.txt');
 for (const notice of ['WASI-shim-APACHE', 'WASI-shim-MIT']) {
   await cp(`../web-app/public/notices/${notice}`, `dist/notices/${notice}`);
 }

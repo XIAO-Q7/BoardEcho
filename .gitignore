@@ -9,6 +9,7 @@ dist/
 /vendor/
 /packages/web-app/public/samples/
 /packages/web-app/public/notices/FreeRTOS*
+/packages/vscode-ext/LICENSE.txt
 *.elf
 *.thumb
 *.wasm

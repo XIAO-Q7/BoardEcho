@@ -7,9 +7,16 @@ BoardEcho adapts the TwinBench single-board engine and runtime. Upstream
 sources and local modifications are pinned in tools/dependencies.lock.json
 and tools/patches. See LICENSE.engine for the engine license.
 
-ESP32-S3 native interpreter: the optional prepared Ghidra Xtensa language
-files are from revision 918acd744d17e3b95fbde44ec6ab3e59b6dbd45f
-(Apache-2.0; upstream LICENSE, NOTICE and Xtensa/certification.manifest).
-TwinBench modifies xtensaArch.sinc, xtensaMain.sinc and xtensaInstructions.sinc
-for LX7 windows, exceptions, bus guards and floating-point helpers. The exact
-changes are in tools/patches/ghidra-xtensa-lx7.patch.
+BoardEcho modifies Ghidra processor definitions from revision
+918acd744d17e3b95fbde44ec6ab3e59b6dbd45f (Apache-2.0). Both the browser
+and portable runtimes and the VS Code extension use these language files.
+ARM: ARMv8.sinc, ARMneon.sinc, ARMinstructions.sinc, ARMTHUMBinstructions.sinc
+(parser compatibility, flags, memory access, exceptions and floating point).
+Xtensa: flix.sinc, xtensa_le.slaspec, xtensaArch.sinc, xtensaMain.sinc,
+xtensaInstructions.sinc (LX7 decoding, windows, exceptions and helpers).
+See tools/patches/ghidra-*.patch, the upstream Ghidra LICENSE and NOTICE,
+and the ARM and Xtensa certification manifests in kernel/notices.
+
+Icicle is used under its MIT option; keep its copyright and permission
+notice with copies. See tools/licenses for upstream patch attributions.
+The remaining dependencies and bundled samples have their own notices.

@@ -44,4 +44,4 @@ Running `build-all.sh` builds all 14 ELF binaries and syncs the 13 built-in demo
 
 ## Licensing
 
-All original example sources and circuits are permissively licensed (Apache-2.0 / MIT). Third-party kernel code (`f429-freertos-multitask/freertos`, FreeRTOS Kernel V11.3.1, MIT) is documented in `THIRD_PARTY_NOTICES.md`. No proprietary vendor HAL blobs or Espressif ROM binaries are included.
+Original example sources and circuits are licensed under Apache-2.0 unless separately marked. For instance, `f429-snake/main.c` retains its Apache-2.0 OR MIT choice. Third-party kernel code (`f429-freertos-multitask/freertos`, FreeRTOS Kernel V11.3.1, MIT) is documented in `THIRD_PARTY_NOTICES.md`. No proprietary vendor HAL blobs or Espressif ROM binaries are included.

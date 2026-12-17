@@ -146,16 +146,23 @@ def web(root):
         require(digest(root / 'kernel' / file) == detail['sha256'], 'Stale kernel resource')
 
 
+def product_licences(dest):
+    for name in ('LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE'):
+        copy(ROOT / name, dest / name)
+
+
 def portable(out, label, text):
     prefix = f'BoardEcho-{label}-'
     with tempfile.TemporaryDirectory() as td:
         stage = Path(td).resolve()
         web(stage / 'web')
+        product_licences(stage / 'web')
         (stage / 'web/VERSION').write_text(PRODUCT_VERSION + '\n', encoding='utf8')
         archive(stage / 'web', out / (prefix + 'Web.zip'))
         for group in ['Part-SDK', 'Tool-SDK', 'Examples']:
             dest = stage / group
-            tracked(ROOT, dest, 'NOTICE', 'LICENSE.engine')
+            product_licences(dest)
+            tracked(ROOT, dest, 'LICENSE.engine')
             (dest / 'VERSION').write_text(PRODUCT_VERSION + '\n', encoding='utf8')
             if group == 'Part-SDK':
                 tracked(ROOT, dest, 'part-sdk')
@@ -181,13 +188,16 @@ def portable(out, label, text):
             archive(dest, out / (prefix + group + '.zip'))
         vsix = out / (prefix + 'VSCode.vsix')
         cmd = [str(ROOT / 'node_modules/.bin/vsce'), 'package', '--no-dependencies', '--no-rewrite-relative-links',
-               '--allow-missing-repository', '--skip-license', '-o', str(vsix)]
+               '--allow-missing-repository', '-o', str(vsix)]
         if '-beta.' in label or '-alpha.' in label or '-rc.' in label:
             cmd.append('--pre-release')
         sp.run(cmd, cwd=ROOT / 'packages/vscode-ext', check=True)
         with zipfile.ZipFile(vsix) as z:
             require(z.read('extension/dist/kernel/core.wasm') == (stage / 'web/kernel/core.wasm').read_bytes(), 'VSIX engine mismatch')
             require('extension/dist/extension.js' in z.namelist(), 'VSIX missing extension')
+            require(b'Services.Content.License' in z.read('extension.vsixmanifest'), 'VSIX licence not declared')
+            for name in ('LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE'):
+                require(z.read('extension/dist/notices/' + name) == (ROOT / name).read_bytes(), 'VSIX stale licence')
     copy(ROOT / 'CHANGELOG.md', out / 'CHANGELOG.md')
     (out / 'RELEASE_NOTES.md').write_text(text, encoding='utf8', newline='\n')
 
@@ -207,9 +217,10 @@ def build_inputs(path):
 
 
 def common_runtime(dest):
+    product_licences(dest)
     web(dest / 'packages/web-app/dist')
     shutil.copytree(dest / 'packages/web-app/dist/kernel', dest / 'vendor/kernel')
-    tracked(ROOT, dest, 'LICENSE.engine', 'NOTICE', 'tools/experiment.mjs', 'tools/mcp*.mjs', 'examples/automation',
+    tracked(ROOT, dest, 'LICENSE.engine', 'tools/experiment.mjs', 'tools/mcp*.mjs', 'examples/automation',
             'examples/mcp', 'examples/esp32s3-ram-gpio-uart/circuit.json', 'docs/automation.md', 'docs/mcp.md')
     tree(ROOT / 'packages/web-app/public/samples', dest / 'packages/web-app/public/samples', ['*.elf'])
     for pkg in ('local-bridge', 'protocol'):
@@ -230,8 +241,35 @@ def common_runtime(dest):
     (dest / 'package.json').write_text(json.dumps({'type':'module','private':True,'version':PRODUCT_VERSION}) + '\n', encoding='utf8')
 
 
+def write_native_licence(out, name, version, expression, files):
+    # Some crates omit the workspace licence from the published crate.
+    # Only use the exact upstream revisions audited in tools/licenses/README.md.
+    print(name, version, expression, file=out)
+    if not files:
+        sources = {
+            'wasmi.txt': {'2.0.6': {'wasmi', 'wasmi_collections', 'wasmi_core', 'wasmi_ir'}},
+            'wasm-tools.txt': {'0.228.0': {'wasmparser'}},
+            'wasmtime.txt': {
+                '0.129.2': {'cranelift-assembler-x64', 'cranelift-bitset'},
+                '42.0.2': {'wasmtime-internal-core', 'wasmtime-internal-jit-icache-coherence'},
+                '34.0.2': {'wasmtime-jit-debug', 'wasmtime-versioned-export-macros'},
+            },
+        }
+        files = [ROOT / 'tools/licenses' / f for f, by_version in sources.items()
+                 if name in by_version.get(version, set())]
+        require(len(files) == 1 and 'Apache-2.0' in (expression or ''),
+                f'Missing licence for {name} {version}; review the locked source')
+    for path in files:
+        text = path.read_text(encoding='utf8')
+        require(bool(text.strip()), f'Empty licence for {name} {version}')
+        print(text, file=out)
+
+
 def native_notices(dest):
     info = sp.check_output(['rustc', '-vV'], text=True)
+    sysroot = Path(sp.check_output(['rustc', '--print', 'sysroot'], text=True).strip())
+    copy(sysroot / 'share/doc/rust/COPYRIGHT-library.html', dest / 'Native-Rust-stdlib.html.txt')
+    copy(ROOT / 'tools/licenses/Rust-runtime.txt', dest / 'Native-Rust-runtime.txt')
     host = next(line.split()[1] for line in info.splitlines() if line.startswith('host:'))
     args = ['--locked', '--offline', '--features', 'native-host']
     graph = sp.check_output(['cargo', 'tree', *args, '--target', host, '-p', 'boardecho-runtime', '--edges', 'normal',
@@ -242,10 +280,11 @@ def native_notices(dest):
         for pkg in meta['packages']:
             if not pkg['source'] or (pkg['name'], 'v' + pkg['version']) not in versions:
                 continue
-            print(pkg['name'], pkg['version'], pkg['license'], file=f)
-            for p in sorted(Path(pkg['manifest_path']).parent.iterdir()):
-                if p.is_file() and re.match(r'^(licen[cs]e|copying|notice)([._-]|$)', p.name, re.I):
-                    print(p.read_text(encoding='utf8'), file=f)
+            files = [p for p in sorted(Path(pkg['manifest_path']).parent.iterdir())
+                     if p.is_file() and re.match(r'^(licen[cs]e|copying|notice)([._-]|$)', p.name, re.I)]
+            if pkg.get('license_file') and Path(pkg['license_file']) not in files:
+                files.append(Path(pkg['license_file']))
+            write_native_licence(f, pkg['name'], pkg['version'], pkg['license'], files)
 
 
 def native(dest, label, target, binary):

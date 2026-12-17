@@ -35,4 +35,6 @@ Open `http://127.0.0.1:4177/`. The public site is `dist/site/`; the standalone w
 
 ## Feedback and rights
 
-QQ group **1139768563**. Include version, target, wiring, input sequence and expected vs actual behaviour. Do not attach sensitive data. See [contributing](CONTRIBUTING.md), [engine licence](LICENSE.engine), [notices](NOTICE) and [sample attributions](examples/THIRD_PARTY_NOTICES.md). The repository as a whole has not been licensed for general redistribution.
+QQ group **1139768563**. Include version, target, wiring, input sequence and expected vs actual behaviour. Do not attach sensitive data. Contributors retain copyright and sign off under DCO 1.1. See [contributing](CONTRIBUTING.md) and [brand use](LICENSING.md#brand-use).
+
+Original software and code snippets are under [Apache-2.0](LICENSE). Original articles, manual text and instructional diagrams are under [CC BY 4.0](LICENSE-DOCS.txt). This does not relicense separately licensed files, third-party works or branding. See [scope and attribution](LICENSING.md), [notices](NOTICE) and [sample attributions](examples/THIRD_PARTY_NOTICES.md).

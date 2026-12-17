@@ -42,6 +42,13 @@ assert.equal(identity.digest('hex'), lock.xtensa_manifest_sha256);
 const s3Processors = Buffer.from(JSON.stringify(xtensa));
 writeFileSync(join(dir, 'esp32s3-processors.json'), s3Processors);
 mkdirSync(join(dir, 'notices'));
+// Cargo's dependency graph does not include the compiler's own runtime.
+const sysroot = execFileSync('rustc', ['--print', 'sysroot'], { encoding: 'utf8' }).trim();
+copyFileSync(join(sysroot, 'share/doc/rust/COPYRIGHT-library.html'), join(dir, 'notices/Rust-stdlib.html.txt'));
+for (const notice of ['Rust-runtime.txt', 'WASI-runtime.txt']) {
+  copyFileSync(join('tools/licenses', notice), join(dir, 'notices', notice));
+}
+copyFileSync('tools/ghidra-patched/Ghidra/Processors/ARM/certification.manifest', join(dir,'notices','ARM-certification.manifest'));
 copyFileSync('tools/ghidra-patched/Ghidra/Processors/xtensa/certification.manifest', join(dir,'notices','Xtensa-certification.manifest'));
 writeFileSync(join(dir,'notices','Xtensa-modifications.txt'), 'Derived from Ghidra ' + lock.revision + '; LX7 changes: tools/patches/ghidra-xtensa-lx7.patch (see BoardEcho source).\n');
 for (const [from, to] of [['LICENSE.engine', 'BoardEcho-engine-LICENSE'], ['NOTICE', 'BoardEcho-NOTICE'], ['tools/softfloat-3/COPYING.txt', 'SoftFloat-COPYING'], ['tools/icicle-emu/LICENCE-APACHE', 'Icicle-APACHE'], ['tools/icicle-emu/LICENCE-MIT', 'Icicle-MIT'], ['tools/ghidra-patched/LICENSE', 'Ghidra-LICENSE'], ['tools/ghidra-patched/NOTICE', 'Ghidra-NOTICE']]) copyFileSync(from, join(dir, 'notices', to));
@@ -58,10 +65,15 @@ for (const pkg of metadata.packages) {
   if (!pkg.source || !graph.has(pkg.name + ' v' + pkg.version)) continue;
   const base = dirname(pkg.manifest_path);
   notices.push(pkg.name + ' ' + pkg.version + ' — ' + pkg.license);
-  for (const file of readdirSync(base, {
-    withFileTypes: true
-  }).filter(f => f.isFile() && /^(licen[sc]e|copying|notice)([._-]|$)/i.test(f.name)).map(f => f.name).sort()) {
-    notices.push(readFileSync(join(base, file), 'utf8'));
+  const texts = readdirSync(base, { withFileTypes: true })
+    .filter(f => f.isFile() && /^(licen[sc]e|copying|notice)([._-]|$)/i.test(f.name))
+    .map(f => join(base, f.name)).sort();
+  if (pkg.license_file && !texts.includes(pkg.license_file)) texts.push(pkg.license_file);
+  assert.ok(texts.length > 0, `Review missing licence: ${pkg.name} ${pkg.version}`);
+  for (const file of texts) {
+    const text = readFileSync(file, 'utf8');
+    assert.ok(text.trim(), `Empty licence: ${pkg.name} ${pkg.version}`);
+    notices.push(text);
   }
 }
 writeFileSync(join(dir, 'notices', 'Rust-dependencies.txt'), notices.join('\n\n') + '\n');

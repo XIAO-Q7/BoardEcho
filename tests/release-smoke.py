@@ -21,6 +21,7 @@ def portable(folder, work):
         path, = folder.glob(f'BoardEcho-*-{name}.zip')
         with zipfile.ZipFile(path) as archive:
             archive.extractall(work / name)
+            check_licences(work / name)
             if archive.read('VERSION').decode().strip() != json.loads((ROOT / 'package.json').read_bytes())['version']:
                 raise ValueError(f'Wrong version in {name}')
     run(['node', 'tests/first-lab.mjs'], cwd=ROOT,
@@ -38,6 +39,12 @@ def portable(folder, work):
     print('PASS extracted Web, types, example firmware and external part SDK')
 
 
+def check_licences(folder):
+    for name in ('LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE'):
+        if (folder / name).read_bytes() != (ROOT / name).read_bytes():
+            raise ValueError(f'Incorrect or missing notice: {name}')
+
+
 def native(folder, target, work):
     windows = sys.platform == 'win32'
     ext = '.exe' if windows else ''
@@ -50,6 +57,7 @@ def native(folder, target, work):
         with tarfile.open(file) as tar:
             tar.extractall(work, filter='data')
         work = work / 'BoardEcho'
+    check_licences(work)
     product = json.loads((ROOT / 'package.json').read_bytes())['version']
     if (work / 'VERSION').read_text('utf8').splitlines()[0] != product or json.loads((work / 'package.json').read_bytes())['version'] != product:
         raise ValueError('Wrong portable product version')

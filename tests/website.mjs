@@ -8,6 +8,11 @@ const root = resolve('dist/site');
 assert.ok(existsSync(root + '/zh/index.html'), 'Missing Chinese website');
 const prefix = '/BoardEcho/';
 const files = new Set(readdirSync(root, { recursive: true }));
+for (const name of ['LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE']) {
+  assert.deepEqual(readFileSync(resolve(root, 'kit', name)), readFileSync(name), name);
+}
+assert.deepEqual(readFileSync(resolve(root, 'lab/notices/Monaco-ThirdPartyNotices.txt')),
+  readFileSync('node_modules/monaco-editor/ThirdPartyNotices.txt'));
 const errors = [];
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);

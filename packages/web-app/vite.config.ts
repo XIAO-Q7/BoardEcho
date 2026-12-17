@@ -26,6 +26,13 @@ function kernel(): Plugin {
       });
     },
     generateBundle() {
+      for (const f of ['LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE']) {
+        this.emitFile({ type: 'asset', fileName: `notices/${f}`, source: readFileSync(join(root, '../..', f)) });
+      }
+      this.emitFile({
+        type: 'asset', fileName: 'notices/Monaco-ThirdPartyNotices.txt',
+        source: readFileSync(join(root, '../../node_modules/monaco-editor/ThirdPartyNotices.txt')),
+      });
       for (const f of files)
         this.emitFile({ type: 'asset', fileName: 'kernel/' + f, source: readFileSync(join(root, f)) });
     },

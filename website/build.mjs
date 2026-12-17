@@ -75,6 +75,9 @@ for (const file of [
   'examples/automation/button.json',
   'examples/automation/wiring.json',
   'NOTICE',
+  'LICENSE',
+  'LICENSE-DOCS.txt',
+  'LICENSING.md',
   'LICENSE.engine',
 ]) {
   write('kit/' + file, readFileSync(file));
