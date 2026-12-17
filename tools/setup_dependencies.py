@@ -129,10 +129,32 @@ def check_checkout(repo, dep):
     return files
 
 
+def remove_line_ranges(content, ranges, path):
+    """Cut sorted, 1-based inclusive ranges from the hash-verified input bytes."""
+    lines = content.splitlines(keepends=True)
+    kept = []
+    end = 0
+    for first, last in ranges:
+        if type(first) is not int or type(last) is not int or not end < first <= last <= len(lines):
+            raise SetupError(f"invalid removal range: {path}")
+        kept.extend(lines[end:first - 1])
+        end = last
+    kept.extend(lines[end:])
+    return b"".join(kept)
+
+
 def apply_patches(directory, dep):
+    cuts = {}
     for relative, expected in dep["patched_files"].items():
-        if sha256(directory / relative) != expected["upstream_sha256"]:
-            raise SetupError(f"modified patch input: {directory / relative}")
+        path = directory / relative
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != expected["upstream_sha256"]:
+            raise SetupError(f"modified patch input: {path}")
+        if "remove_line_ranges" in expected:
+            # Remove code without redistributing its body in a patch or script.
+            cuts[path] = remove_line_ranges(content, expected["remove_line_ranges"], path)
+    for path, content in cuts.items():
+        path.write_bytes(content)
     for patch in dep["patches"]:
         run("patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i",
             str(LOCK.parent / patch["path"]), cwd=directory / patch.get("cwd", "."))

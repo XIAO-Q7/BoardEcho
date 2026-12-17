@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { createServer } from 'node:http';
 import { launchBrowser } from './browser.mjs';
 
 const root = resolve('dist/site');
 assert.ok(existsSync(root + '/zh/index.html'), 'Missing Chinese website');
 const prefix = '/BoardEcho/';
-const files = new Set(readdirSync(root, { recursive: true }));
+const files = new Set(
+  readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => resolve(entry.parentPath, entry.name).slice(root.length + 1).split(sep).join('/')),
+);
 for (const name of ['LICENSE', 'LICENSE-DOCS.txt', 'LICENSING.md', 'NOTICE']) {
   assert.deepEqual(readFileSync(resolve(root, 'kit', name)), readFileSync(name), name);
 }
@@ -16,15 +20,36 @@ assert.deepEqual(
   readFileSync('node_modules/monaco-editor/ThirdPartyNotices.txt'),
 );
 const errors = [];
+const engineNotice = readFileSync('NOTICE', 'utf8');
+for (const credit of ['STM32_open_pin_data', 'STM32F429.svd', 'STM32U585.svd', 'esp32s3.svd', 'Max Filippov']) {
+  assert.ok(engineNotice.includes(credit), `Missing hardware attribution: ${credit}`);
+}
+for (const path of ['lab/notices/NOTICE', 'lab/kernel/notices/BoardEcho-NOTICE']) {
+  assert.equal(readFileSync(resolve(root, path), 'utf8'), engineNotice, `Stale attribution: ${path}`);
+}
+// A notice is useful only if visitors can reach it from the licence section.
+const notices = [
+  'kit/NOTICE',
+  'worker-notices.md',
+  ...[...files].filter(
+    (name) =>
+      /^lab\/(?:kernel\/)?notices\/[^/]+$/.test(name) &&
+      !['LICENSE', 'LICENSING.md', 'LICENSE-DOCS.txt', 'NOTICE'].includes(name.split('/').at(-1)),
+  ),
+];
+for (const lang of ['zh', 'en']) {
+  const support = readFileSync(resolve(root, lang, 'support.html'), 'utf8');
+  const section = support.split('id="third-party"')[1]?.split('<nav class="turn">')[0];
+  assert.ok(section, `Missing ${lang} third-party index`);
+  const linked = [...section.matchAll(/href="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((href) => !href.startsWith('#'));
+  assert.deepEqual(new Set(linked), new Set(notices.map((path) => `../${path}`)), `${lang} notice links`);
+}
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   const relative = path.slice(prefix.length) + (path.endsWith('/') ? 'index.html' : '');
-  if (
-    !path.startsWith(prefix) ||
-    !files.has(relative) ||
-    relative.includes('..') ||
-    !relative.includes('.')
-  ) {
+  if (!path.startsWith(prefix) || !files.has(relative) || relative.includes('..')) {
     res.writeHead(404);
     res.end();
     return;
@@ -46,6 +71,13 @@ let browser;
 try {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}${prefix}`;
+  for (const path of notices) {
+    const response = await fetch(base + path, { redirect: 'error' });
+    assert.equal(response.status, 200, path);
+    const body = readFileSync(resolve(root, path));
+    assert.ok(body.toString('utf8').trim(), `Empty notice: ${path}`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), body, path);
+  }
   for (const lang of ['zh', 'en']) {
     assert.ok(files.has(`${lang}/about.html`), 'Missing product introduction: ' + lang);
   }

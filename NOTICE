@@ -20,3 +20,91 @@ and the ARM and Xtensa certification manifests in kernel/notices.
 Icicle is used under its MIT option; keep its copyright and permission
 notice with copies. See tools/licenses for upstream patch attributions.
 The remaining dependencies and bundled samples have their own notices.
+
+Device data and register references (Apache-2.0; see LICENSE)
+------------------------------------------------------------
+BoardEcho uses selected register definitions and reset values in its own
+device models. The data have been filtered, converted to model tables and,
+where applicable, adjusted for the target. The vendor XML is not included.
+
+STM32F429.svd v1.8 (modm-io/cmsis-svd-stm32 c28b017f945e)
+Copyright (c) 2024 STMicroelectronics.
+STM32U585.svd v1.4 (cmsis-svd/cmsis-svd-data 3deba999c187)
+Copyright (c) 2023 STMicroelectronics.
+esp32s3.svd version 21 (espressif/svd 104da3c8e28a)
+Copyright 2024 Espressif Systems (Shanghai) PTE LTD
+ESP-IDF v5.5 ESP32-S3 register references:
+io_mux_reg.h: 2017-2021 Espressif Systems (Shanghai) CO LTD
+system_reg.h, assist_debug_reg.h, spi_mem_reg.h:
+2017-2024 Espressif Systems (Shanghai) CO LTD
+efuse_reg.h: 2023-2024 Espressif Systems (Shanghai) CO LTD
+
+STM32 pin and alternate-function data
+-------------------------------------
+Derived from STMicroelectronics/STM32_open_pin_data at 7d1f1514ed55.
+Package and GPIO mode files used to select and normalize pin mappings:
+STM32F429ZITx.xml: Copyright (c) 2022 STMicroelectronics. All rights reserved.
+GPIO-STM32F427_gpio_v1_0_Modes.xml: Copyright (c) 2021 STMicroelectronics. All rights reserved.
+STM32U585CIUx.xml and GPIO-STM32U5x_gpio_v1_0_Modes.xml:
+Copyright (c) 2025 STMicroelectronics. All rights reserved.
+
+BSD 3-Clause License
+
+Copyright (c) 2020, STMicroelectronics
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+OpenETH compatibility reference
+-------------------------------
+BoardEcho's optional ESP32-S3 OpenETH model follows register defaults and
+receive behavior also found in QEMU hw/net/opencores_eth.c. This notice
+applies to that file, not to QEMU as a whole or to hardware RTL.
+
+Copyright (c) 2011, Max Filippov, Open Source and Linux Lab.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the Open Source and Linux Lab nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -65,6 +65,11 @@
           "upstream_sha256": "4ca0e6dfe547883ad6b04d9523935a7e243f18e70c5982e788f88a553ad7c443",
           "sha256": "ab16aad33ae5122c49fd909ae82b45c17de5b44046614a2c1fae6938e4789f42"
         },
+        "icicle-cpu/src/exec/helpers.rs": {
+          "upstream_sha256": "029c207b3114325571e736388889214fc92c897c1b23cc532f0eaa81fcc8da58",
+          "sha256": "5dc21612f6e24d081533bb6b9a5d32677d236e19ac97b8ba5e30ccf2f31cc205",
+          "remove_line_ranges": [[728, 728], [896, 931], [949, 1016]]
+        },
         "icicle-cpu/src/lifter/mod.rs": {
           "upstream_sha256": "79770d62614fbc5f8acdbe998e8951f4e3a38967b031c8c785063a8bf760efc9",
           "sha256": "f725e83a416335d97c6e9458636882e42eb15037390bf15a99af973b57a6eece"

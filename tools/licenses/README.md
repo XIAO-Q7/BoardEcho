@@ -14,4 +14,6 @@ These texts belong to the projects below, not to BoardEcho. They supplement the 
 | wasm-tools.txt | [wasmparser 0.228.0](https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/LICENSE-APACHE) — Apache-2.0 option. |
 | wasmtime.txt | [Wasmtime 42.0.2 / Cranelift 0.129.2](https://github.com/bytecodealliance/wasmtime/blob/403f9929d4e13ed87c76471d4f4bc8d381c876eb/LICENSE) and [34.0.2](https://github.com/bytecodealliance/wasmtime/blob/ed0d2fec1990469bff2b0346a3ba929f77a663bd/LICENSE) — same text, Apache-2.0 WITH LLVM-exception. |
 
+See [QEMU and OpenCores source boundaries](QEMU-OpenCores.md) for the OpenETH BSD notice and file-level comparisons that distinguish model reuse from interface and behavior references.
+
 The web application also carries the [Marked 14.0.0 licence](https://github.com/markedjs/marked/blob/v14.0.0/LICENSE.md), [DOMPurify 3.4.15](https://github.com/cure53/DOMPurify/tree/3.4.15) attribution and the exact `monaco-editor` third-party notices. Verify embedded versions and update static notices before upgrading Monaco. The CLA paragraph in Marked's upstream text concerns Marked contributions only.

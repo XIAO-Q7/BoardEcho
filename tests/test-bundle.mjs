@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { WasiKernelNode } from '@boardecho/protocol/node';
+import { checkIcicleFixedToFP, exerciseBoardEchoFixedToFP } from './arm-fixed-to-fp.mjs';
 
+await checkIcicleFixedToFP();
 const web = 'packages/web-app/dist';
 const engine = 'vendor/kernel';
 const manifest = JSON.parse(await readFile(`${engine}/kernel-manifest.json`, 'utf8'));
@@ -58,6 +60,7 @@ try {
   }
   const extra = JSON.parse(await readFile(`${web}/samples/f429-switch.circuit.json`, 'utf8'));
   assert.equal(kernel.call('validate_board', extra).ok, true);
+  exerciseBoardEchoFixedToFP(kernel);
   assert.match(await readFile(`${web}/notices/FreeRTOS-NOTICE.md`, 'utf8'), /Amazon\.com/);
   const sampleNotice = await readFile(`${web}/notices/FreeRTOS-NOTICE.md`, 'utf8');
   for (const year of [2025, 2026]) assert.ok(sampleNotice.includes(`Copyright ${year} Arm Limited`));
@@ -73,7 +76,7 @@ try {
     assert.ok((await readFile(`packages/vscode-ext/dist/notices/${notice}`)).equals(data));
   }
   console.log(
-    `PASS bundle: engine provenance, web/extension parity, ${demos.length} demo loads, switch and notices`,
+    `PASS bundle: engine provenance, web/extension parity, ${demos.length} demo loads, switch, FixedToFP and notices`,
   );
 } finally {
   await kernel.dispose();
