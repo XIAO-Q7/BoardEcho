@@ -164,6 +164,9 @@ small {
   line-height: 1.06;
   letter-spacing: -0.061em;
 }
+.intro p {
+  text-wrap: balance;
+}
 .intro p,
 .book p {
   font-size: 18px;
@@ -898,6 +901,12 @@ article h2 {
   font-size: 25px;
   line-height: 1.35;
   letter-spacing: -0.025em;
+}
+article h3 {
+  margin: 24px 0 8px;
+  font-size: 19px;
+  line-height: 1.4;
+  color: var(--ink);
 }
 article p {
   margin: 13px 0;

@@ -271,7 +271,7 @@ header nav .more-links {
     padding: 12px 14px;
     border-bottom: 1px solid var(--line);
   }
-  .catalog table tbody tr th:first-child {
+  .catalog table tbody tr th[scope='row']:first-child {
     display: block;
     width: 100%;
     padding: 0 0 6px;

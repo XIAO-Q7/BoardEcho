@@ -1,30 +1,46 @@
 # review 把一次操作变成用例 || Turn an input into a test
-按过按钮，不代表程序处理过按钮。把你希望看到的输出写下来，下次换固件时就不必靠眼睛盯着灯了。 || A recorded press tells you what you did. Add an expected output so the next build can be checked without watching the LED.
+按过按钮，只证明你做过这个动作，不代表固件真的响应了它。把你期望看到的引脚变化写成断言，重跑时就不用盯着 LED 肉眼确认了。录制生成的用例会锁定固件摘要；要用新固件做回归，请用未锁定的测试计划，或为新固件另存一份用例。 || Pressing a button only proves you triggered an input—not that the firmware handled it. Assert the pin changes you expect instead of watching an LED by eye. Recorded cases pin the firmware hash. To test a new build, use an unpinned plan or create a separate case for that image.
 ## record 从暂停的板子开始 || Start from a paused board
-1. 用内置 STM32 板和 ELF 或 HEX。从[点灯实验](../lab/?demo=f429-button-led-uart)开始，运行后按住并松开 B1，等灯灭了再暂停。 || Start with an ELF or HEX on a built-in STM32 target. In the [button lab](../lab/?demo=f429-button-led-uart), run, press and release B1, then pause after the light goes out.
-2. 展开 **All controls → Review case** 的录制区域，输出脚填 `gpiob.0`，期望变化填 `high,low`。留空表示要求它没有变化。 || Under **All controls → Review case**, open the recording section. Enter `gpiob.0` as the output and `high,low` as the expected transitions. Leaving the sequence blank means no changes are expected.
-3. 选 **From paused board**，检查复跑结果再保存。比较从首次输入开始，到暂停处结束。支持按键、开关和器件控件；遇到无法转换的输入会停下来。 || Choose **From paused board** and check the rerun before saving it. Comparison starts at the first input and ends where you paused. Buttons, switches and part controls can be converted. Unsupported inputs stop conversion.
+想快速得到第一个自动化用例，不用从零手写 JSON。直接把你在网页工作台里刚做完的一次操作，转换成可复跑的测试用例： || You don't have to write JSON from scratch to create your first test. Convert an interaction you just performed in the browser workbench directly into a repeatable case:
+1. 打开内置 STM32 目标板并加载 ELF 或 HEX。以[点灯实验](../lab/?demo=f429-button-led-uart)为例：点击 **运行**，按住再松开 B1，等灯灭后点击 **暂停**。 || Load an ELF or HEX onto a built-in STM32 target. In the [button lab](../lab/?demo=f429-button-led-uart), click **Run**, press and release B1, wait for the LED to turn off, and click **Pause**.
+2. 展开 **全部控件 → 复查用例** 中的录制区域。在输出脚填入 `gpiob.0`，期望变化填入 `high,low`（如果希望该引脚全程不跳变，把期望变化留空即可）。 || Open the recording section under **All controls → Review case**. Enter `gpiob.0` as the output pin and `high,low` as the expected transitions (leave the sequence blank if you expect no transitions at all).
+3. 点击 **从暂停的板生成**，先确认工作台自动复跑的结果符合预期，再保存用例文件。 || Click **From paused board**, verify the automatic rerun result, and save the case file.
+! 录制范围从你的首次输入开始，到点击 **暂停** 时的位置结束。支持转换按键、开关和外接器件控件；如果中间包含无法转换的输入类型，生成会停下来提示你。 || Recording covers everything from your first input up to the point where you clicked **Pause**. Buttons, switches and part controls can be converted; unsupported input types stop conversion instead of silently dropping actions.
 ## check 复查别人的结果 || Review a result
-在 **Review case** 选 `case.json` 或 `report.json`，再提供同一份固件和外部器件模块。复查在独立 Worker 里运行，不会接管画布。 || In **Review case**, select `case.json` or `report.json` and supply the matching firmware and external modules. A separate worker runs the test without taking over your current board.
-用例建立新基线。报告还会核对之前的结果。**Evidence matches** 说明结果可复现，即使之前的测试失败了也能一致。先看 passed 或 failed，再看是否一致。 || A case creates a baseline. A report also checks the previous evidence. **Evidence matches** can mean you reproduced a failure. Read passed or failed first, then check whether the result matched.
+同事发来一份测试报告，或者你想在本地重现一次失败？在 **复查用例** 里选择 `case.json` 或 `report.json`，再补上对应的固件和外部器件模块即可。复查会在独立的后台 Worker 中运行，不会打断或覆盖你当前画布上的板子。 || Want to verify a colleague's report or reproduce a bug locally? Open **Review case**, pick a `case.json` or `report.json`, and supply the matching firmware and any external part modules. The check runs in a separate worker without disturbing your active board.
+### 怎么看复查结果 || How to read the verdict
+- 载入 `case.json` 会跑出一份新的基线结果；载入 `report.json` 除了重新执行测试，还会把本次证据与原报告逐项比对。 || Loading `case.json` produces a fresh baseline run; loading `report.json` also compares your new evidence against the original report.
+- 先看测试本身是**通过**还是**未通过**，再看是否一致。**证据一致**只说明你这次跑出的结果和报告里记录的一模一样——哪怕原报告记录的就是一次失败，只要你复现了相同的失败，它也会显示 **证据一致**。 || Always read whether the test **passed** or **failed** first. **Evidence matches** only means your rerun produced the exact same outcome recorded in the report—even if the original report recorded a failure, reproducing that same failure still shows **Evidence matches**.
+- 如果显示 **证据不一致**，说明本次执行与原报告出现了分歧，通常需要核对固件版本、电路接线或引擎版本是否一致。 || If you see **Evidence differs**, your rerun diverged from the recorded report. Check that the firmware build, circuit wiring and engine version match.
 
 # cli 命令行实验 || Command-line tests
-以下命令在准备好的源码目录运行。用便携包时也可以在解压根目录执行，Linux 和 macOS 将 `node` 换成 `./bin/node`，Windows 换成 `bin\node.exe`。 || Run the commands from a built checkout. From a portable bundle root, replace `node` with `./bin/node` on Linux or macOS, or `bin\node.exe` on Windows.
+在持续集成或本地批量回归时，可以直接用命令行跑实验并导出结构化报告。以下命令默认在已构建的源码根目录执行；如果你使用的是便携包，请先切换到解压根目录，并在 Linux 和 macOS 上把 `node` 换成 `./bin/node`，Windows 上换成 `bin\node.exe`。 || Run experiments from the command line for CI or local regression suites. The commands below assume a built source checkout; from a portable bundle root, replace `node` with `./bin/node` on Linux or macOS, or `bin\node.exe` on Windows.
 ## first 第一次运行和复跑 || Run and repeat
+先跑一遍正例，再拿着生成出来的 `case.json` 复跑一次，确认结果完全可复现： || First run a passing test, then rerun the generated `case.json` to confirm deterministic reproduction:
 ```sh
 node tools/experiment.mjs examples/automation/button.json --firmware packages/web-app/public/samples/f429-button-led-uart.elf --out run-1
 node tools/experiment.mjs run-1/case.json --firmware packages/web-app/public/samples/f429-button-led-uart.elf --out run-2
 ```
-输出目录不能已存在。两次应当都通过且 `digest` 相同。打开 `report.txt` 快速看第一处差异，`report.json` 包含完整事件。用例锁定了固件摘要和电路，不会复制固件。 || Use fresh output directories. Both runs should pass with the same `digest`. Read `report.txt` for the first discrepancy and `report.json` for the events. The case pins the firmware hash and circuit; it doesn't copy the firmware.
-下条命令特意把[接线检查](../kit/examples/automation/wiring.json)交给[空循环固件](../lab/samples/f429-noop.elf)。它应该失败。如果用例对两份程序都报通过，检查你断言的是输入还是输出。 || This command deliberately runs the [wiring check](../kit/examples/automation/wiring.json) against the [no-op image](../lab/samples/f429-noop.elf). It should fail. If both versions pass your own test, check that you asserted the output rather than just the input.
+- 每次指定的 `--out` 输出目录都必须尚不存在，避免覆盖旧证据。 || Always pass a fresh `--out` directory so earlier evidence is never overwritten.
+- 两次运行都应当通过，且输出的 `digest` 完全相同。排查差异时先看 `report.txt` 定位第一处不符，需要完整事件明细时再读 `report.json`。 || Both runs should pass with the same `digest`. Open `report.txt` first to spot the first discrepancy, and inspect `report.json` when you need the full event stream.
+- 生成的 `case.json` 会保存目标板、测试步骤、固件哈希摘要，以及用例指定的接线和器件模块摘要，不会把固件二进制复制进去。 || The saved `case.json` records the target, test steps, firmware hash and any specified wiring and part module hashes. It does not include the firmware binary.
+### 一定要顺手跑一次失败反例 || Always verify a failing control
+好的测试不能“不管固件怎么写都通过”。下面这条命令故意把[接线检查](../kit/examples/automation/wiring.json)交给什么都不做的[空循环固件](../lab/samples/f429-noop.elf)，它**必须失败**。如果你自己写的用例对正常固件和空循环固件都报通过，通常说明你只验证了输入动作，没有断言固件的输出。 || A useful test must fail when the firmware stops working. The command below deliberately runs the [wiring check](../kit/examples/automation/wiring.json) against the [no-op image](../lab/samples/f429-noop.elf) and **must fail**. If your own case passes on both images, check that you asserted firmware outputs rather than inputs alone.
 ```sh
 node tools/experiment.mjs examples/automation/wiring.json --firmware packages/web-app/public/samples/f429-noop.elf
 ```
 ## result 让脚本判断结果 || Interpret the exit code
-- `0`：通过。`1`：观察到了不符合预期的行为，包括超时、处理器故障和意外停机。`2`：检查没有完成，先查文件、用例或执行环境。 || `0` means passed. `1` means a behaviour mismatch, including a timeout, CPU fault or unexpected stop. `2` means the check couldn't complete. Inspect the files, case and execution environment.
-- 标准输出给出 JSON 摘要。要指定接线用 `--circuit`，已有 `board` 的用例不再传接线。`--part` 加载可信器件模块，`--native` 后跟匹配的原生执行器路径。默认使用 WASM。 || Standard output contains a JSON summary. Supply `--circuit` only if the plan has no `board`. Add `--part` for a trusted device module or `--native` with a matching executable path to replace the default WASM engine.
+### 退出码含义 || Exit codes
+- `0`：测试通过，所有断言与等待步骤均符合预期。 || `0`: passed—every assertion and wait step matched expectations.
+- `1`：固件或电路表现出不符合预期的行为，包括断言失败、等待超时、处理器故障（fault）或意外停机。 || `1`: behaviour mismatch—an assertion failed, a wait timed out, or the CPU hit a fault or unexpected stop.
+- `2`：实验根本没跑完，通常是文件路径、用例格式、固件不匹配或执行环境有问题，应先排查输入与环境。 || `2`: the check could not complete—inspect the file paths, case schema, firmware match or runtime environment.
+### 常用参数与输出 || Common flags and output
+- 命令会在标准输出打印一份 JSON 摘要，方便脚本或 CI 直接解析。 || Standard output emits a JSON summary for scripts and CI pipelines.
+- 用 `--circuit` 指定外部接线文件；如果用例里已经内嵌了 `board` 定义，就不要再重复传 `--circuit`。 || Use `--circuit` to attach an external wiring file, unless the case already defines a `board`.
+- 用 `--part` 加载可信的外部器件模块（`.part.wasm`）。 || Pass `--part` to load a trusted external part module (`.part.wasm`).
+- 默认使用 WASM 引擎；要改用原生引擎时，传入 `--native` 并跟上匹配的原生执行器路径。 || The CLI runs on the WASM engine by default; pass `--native` followed by a matching native executable path to switch backends.
 ## plan 写一个最小用例 || Write a small case
-把下面的内容保存为 `press.json`，替换第一条命令里的用例文件，再换一个输出目录。这个例子只检查按下后的灯。要检查松开和串口，下载[完整用例](../kit/examples/automation/button.json)。 || Save this as `press.json`. Substitute it for the case in the first command and choose a new output directory. This check only covers the press. The [full case](../kit/examples/automation/button.json) also checks release and serial output.
+把下面的内容保存为 `press.json`，替换上面第一条命令里的用例文件，并换一个新的 `--out` 目录运行。这个最小用例只检查按下按键后灯有没有亮；如果你想同时检查松开按键和串口日志，可以直接下载[完整用例](../kit/examples/automation/button.json)参考。 || Save the snippet below as `press.json`, substitute it into the first command above, and choose a new `--out` directory. This minimal case checks only that the LED lights up after a press; download the [full case](../kit/examples/automation/button.json) to see release and serial checks as well.
 ```press.json
 {
   "version": 1,
@@ -37,17 +53,25 @@ node tools/experiment.mjs examples/automation/wiring.json --firmware packages/we
   ]
 }
 ```
+上面的 `12000`、`24000` 是 `position`（推进进度）：它是引擎内部用来保证确定性复跑的推进计数（STM32 按内部执行步计数，ESP32-S3 按周期计数），不是毫秒数，也不严格等于指令条数。写用例时可以从暂停的工作台或导出的输入录制里直接抄现成的 `position`；如果你更习惯按实际仿真时间来写，改用 `atUs`（微秒）会更直观。 || The numbers `12000` and `24000` above are `position` values: an internal deterministic progress counter used for repeatable reruns (internal execution steps on STM32, cycles on ESP32-S3). It is neither milliseconds nor strictly an instruction count. You can read concrete `position` values from a paused board or an exported recording, or use `atUs` when you prefer to specify simulated microseconds directly.
 ## steps 步骤速查 || Step reference
-- `at` 前进到绝对 `position`。`atUs` 指定绝对微秒 `us`，用 `until` 限制最晚逻辑位置。位置不是毫秒，也不总是执行条数。 || `at` advances to an absolute `position`. `atUs` targets absolute microseconds in `us`, bounded by position `until`. Positions aren't milliseconds or necessarily instruction counts.
-- `input` 可提交 `press`、`switch`、`part_input` 或 STM32 的 `uart_rx`。提交之后先推进，再检查。 || `input` accepts `press`, `switch`, `part_input` or STM32 `uart_rx`. Advance after queuing an input before checking the result.
-- `waitUart` 从当前步骤起等待 `port` 发出 `text`，到 `until` 截止。默认每 256 个位置检查一次。别用它匹配已经发完的字符。 || `waitUart` watches for `text` on `port` from this step until `until`, polling every 256 positions by default. It won't match earlier output.
-- `part` 检查器件字段，`pin` 检查当前电平，`edges` 逐项比较从 `from` 到当前点的变化，不含初值。三者都用 `equals`。 || `part` reads a field, `pin` checks the current level and `edges` compares transitions since `from`, excluding the initial level. All take `equals`.
-- `register` 用 `name` 和 `equals`，`memory` 用数字 `address` 和连续十六进制串 `hex`，一次查 1–4096 字节。以检查或等待结束用例。 || `register` takes `name` and `equals`. `memory` takes a numeric `address` and a contiguous `hex` string for 1–4096 bytes. End the case with a check or wait.
+### 推进与输入 || Advancing and inputs
+- `at`：推进到指定的绝对 `position`（推进进度）。 || `at`: advance to an absolute `position` (the deterministic progress counter).
+- `atUs`：按绝对仿真微秒 `us` 推进，同时必须用 `until` 给出最晚截止的 `position`，防止固件卡死时无限运行。 || `atUs`: advance to an absolute simulated time in microseconds (`us`), bounded by a maximum `position` in `until` so a stuck firmware cannot run forever.
+- `input`：向板卡提交一次输入，支持 `press`、`switch`、`part_input`，以及 STM32 的 `uart_rx`。提交输入后记得再推进一段进度，给固件留出处理时间，然后再做检查。 || `input`: queue `press`, `switch`, `part_input`, or STM32 `uart_rx`. Always advance after queuing an input so the firmware has time to react before you assert.
+- `waitUart`：从当前步骤开始等待指定 `port` 输出 `text`，直到 `until` 截止（默认每 256 个推进进度检查一次）。它不会回头匹配本步骤之前已经发完的字符。 || `waitUart`: watch `port` for `text` starting at this step until `until`, polling every 256 positions by default. It does not match output emitted before this step.
+### 断言与检查 || Assertions and checks
+- `part`：读取外接器件字段并用 `equals` 比对（例如 LED 的 `on` 状态）。 || `part`: read a part field and compare it with `equals` (such as an LED's `on` state).
+- `pin`：检查引脚当前电平，用 `equals` 比对。 || `pin`: check a pin's current logic level with `equals`.
+- `edges`：逐项比对从 `from` 到当前位置之间的电平跳变序列，不含初始电平，用 `equals` 指定期望列表。 || `edges`: compare every pin transition from `from` up to the current point (excluding the initial level) against `equals`.
+- `register`：用 `name` 和 `equals` 核对指定 CPU 寄存器值。 || `register`: verify a CPU register by `name` and `equals`.
+- `memory`：用数字 `address` 和连续十六进制字符串 `hex` 核对 1–4096 字节的内存内容。 || `memory`: compare 1–4096 bytes at numeric `address` against a contiguous `hex` string.
+! 每个用例都应当以断言或等待步骤结尾，确保测试真正验证了你关心的结果。 || End every case with an assertion or wait step so the run actually verifies an outcome.
 
 # mcp 连接外部 AI 客户端 || Connect an MCP client
-BoardEcho 提供本地 stdio 服务。客户端可以运行你列出的用例，不会接管打开的工作台。服务本身不调用模型，也不需要模型密钥。 || The local stdio server lets a client run the cases you list. It doesn't control an open workbench or call a model, and it needs no model key.
+BoardEcho 内置了本地 stdio MCP 服务，用来让外部 AI 客户端按白名单运行实验并读取结构化证据。它的职责边界很明确：**只负责按清单执行实验与返回证据，不会接管你正在打开的浏览器工作台，本身也不自带大模型，不需要配置任何模型密钥。** || BoardEcho includes a local stdio MCP server so external AI clients can run allowlisted experiments and read structured evidence. Its boundary is strict: **it only runs listed cases and returns evidence—it never controls an open browser workbench, bundles no LLM, and requires no model API key.**
 ## connect 先用自带工程试一次 || Try the included projects
-客户端中新增 stdio 服务。命令填 Node 24 的可执行文件，参数单独填 `tools/mcp.mjs` 的绝对路径。示例中的路径请改成自己的，不要覆盖客户端的其他配置。 || Add a stdio server to your client. Set the command to Node 24 and pass the absolute path to `tools/mcp.mjs` as one argument. Replace both example paths and keep your other client settings.
+在你的 MCP 客户端配置中新增一项 stdio 服务：命令指向 Node 24 可执行文件，参数数组里单独填入 `tools/mcp.mjs` 的绝对路径。把下面示例里的路径替换成你本机的实际路径，注意不要覆盖客户端原有的其他 MCP 配置。 || Add a stdio server entry to your MCP client: point `command` to Node 24 and pass the absolute path to `tools/mcp.mjs` as a single argument. Replace both example paths with your local paths without overwriting your existing client servers.
 ```JSON
 {
   "mcpServers": {
@@ -58,14 +82,15 @@ BoardEcho 提供本地 stdio 服务。客户端可以运行你列出的用例，
   }
 }
 ```
-可以这样问：“分别跑 wiring 和 noop，比较 PC13 和 PB0 的变化，再复跑失败的用例。”正常情况下，wiring 通过，noop 在第 5 步失败。 || Try asking: “Run wiring and noop, compare PC13 and PB0, then rerun the failing case.” Expect wiring to pass and noop to fail at step 5.
+连上之后，可以先试着问客户端：“分别跑 wiring 和 noop，比较 PC13 和 PB0 的变化，再复跑失败的用例。”正常情况下，`wiring` 会通过，`noop` 会在第 5 步失败，而且复跑结果与首次完全一致。 || Once connected, try asking: “Run wiring and noop, compare PC13 and PB0, then rerun the failing case.” Expect `wiring` to pass, `noop` to fail at step 5, and the rerun to reproduce that exact failure.
 ## tools 五个工具 || The five tools
-- `boardecho_list_projects` 列出可用项目；`boardecho_describe` 以 `project` 查目标、计划和接线。 || `boardecho_list_projects` lists allowed projects. Pass `project` to `boardecho_describe` for the target, plan and wiring.
-- `boardecho_run` 以 `project` 运行实验，返回 `runId` 和结果。 || `boardecho_run` starts a test for `project` and returns a result and `runId`.
-- `boardecho_evidence` 传 `runId` 和 `section`，可选 `plan`、`steps`、`initial`、`events`、`inputs` 或 `fault`。事件可按 `channel` 过滤，按 `next` 提示翻页。 || Give `boardecho_evidence` a `runId` and a `section`: `plan`, `steps`, `initial`, `events`, `inputs` or `fault`. Filter events by `channel` and follow `next` for more pages.
-- `boardecho_rerun` 以 `runId` 复跑。`matches` 为真只表示两次一致。每个连接只保留最近四次结果，长期记录请用 CLI。 || `boardecho_rerun` repeats a `runId`. A true `matches` means agreement, not success. Only four results are retained per connection. Use the CLI for permanent records.
+- `boardecho_list_projects`：列出当前允许访问的全部工程清单。 || `boardecho_list_projects`: list every project exposed in the active catalogue.
+- `boardecho_describe`：传入 `project`，查看该工程的目标板型、测试计划与电路接线。 || `boardecho_describe`: pass `project` to inspect its target, test plan and circuit wiring.
+- `boardecho_run`：传入 `project` 运行一次实验，返回通过/失败摘要以及本次运行的 `runId`。 || `boardecho_run`: run `project` and return the pass/fail summary along with a `runId`.
+- `boardecho_evidence`：传入 `runId` 和 `section`（可选 `plan`、`steps`、`initial`、`events`、`inputs` 或 `fault`）按需读取证据；查看事件时可按 `channel` 过滤，并按返回的 `next` 提示翻页。 || `boardecho_evidence`: fetch structured evidence for a `runId` by `section` (`plan`, `steps`, `initial`, `events`, `inputs` or `fault`), filtering events by `channel` and paging via `next`.
+- `boardecho_rerun`：传入 `runId` 复跑同一次实验。注意：`matches` 为真只代表两次结果一致，不代表测试通过。每个 MCP 连接仅在内存中保留最近四次运行记录，需要长期存档请改用 CLI。 || `boardecho_rerun`: repeat a `runId` to check determinism. A true `matches` means the two runs agreed, not that the test passed. Each connection keeps only the four most recent runs—use the CLI for permanent archives.
 ## catalog 限定自己的工程 || Limit access to your project
-把 `--catalog` 和清单绝对路径作为两个参数追加。以下文件路径相对于清单目录。清单替代默认列表，改固件后重启服务以更新摘要。 || Append `--catalog` and the absolute catalogue path as separate arguments. File paths below are relative to the catalogue. It replaces the defaults. Restart after rebuilding the firmware to refresh the pinned hashes.
+默认配置只暴露自带示例工程。在 `args` 里追加 `--catalog` 和清单文件的绝对路径（作为两个独立参数），就能用自己的清单替代默认列表。清单中的路径相对于清单所在目录。换固件后请重启 MCP 服务；如果用例已写入 `firmwareSha256`，重启不会修改它，必须提供与固件匹配的用例。 || By default the server exposes only bundled examples. Append `--catalog` and the absolute path to your catalogue as two separate entries in `args` to replace the default list. Paths are relative to the catalogue directory. Restart the server after changing firmware. Restarting does not override a case’s `firmwareSha256`; supply a case that matches the image.
 ```projects.json
 {"version":1,"projects":[{
   "id":"dial", "firmware":"encoder/decoder.elf",
@@ -73,4 +98,4 @@ BoardEcho 提供本地 stdio 服务。客户端可以运行你列出的用例，
   "parts":["encoder/quadrature.part.wasm"], "allowSteps":false
 }]}
 ```
-! `allowSteps` 默认关闭。打开后，客户端可以改步骤，可能读到虚拟内存和 Flash。使用云模型时，客户端还可能发送日志和读数。只列出允许它访问的工程。 || Keep `allowSteps` off unless you want the client to replace test steps. Custom steps can read simulated memory and Flash. Cloud clients may forward logs and readings. Only list projects you're comfortable sharing.
+! 安全提醒：`allowSteps` 默认关闭，除非你明确信任客户端并希望它临时改写测试步骤，否则不要打开。开启后，客户端可以自行添加步骤去读取虚拟内存和 Flash 内容；如果你接入的是云端模型，客户端还可能把实验日志和内存读数发送到云端。清单里只放允许外部客户端接触的工程。 || Security note: keep `allowSteps` off unless you intentionally want the client to override test steps. Enabling it lets the client insert custom steps that read simulated memory and Flash, and cloud-backed clients may forward logs and readings off-machine. Only list projects you are comfortable exposing.

@@ -47,12 +47,12 @@ export function about(lang) {
         <h2 id="purpose">${sections[0][1]}</h2>
         <div>
           <p>${t(
-            '有时板子还没打样，驱动已经写了一半。有时板子就在手边，可上周同事遇到的故障，今天怎么也碰不到了。光有一份代码，很难把当时的情况讲清楚：接的是哪根线？上电多久按的键？串口最后收到了什么？',
-            'Sometimes the driver is half written before the first board arrives. Sometimes the board is right there, but the bug a colleague saw last week refuses to show up. The source code alone can’t tell you which pin was wired, when the button was pressed or what came through the serial port just before things went wrong.',
+            '有时板子还没打样，驱动已经写了一半。有时板子就在手边，可上周同事遇到的故障，今天怎么也碰不到了。光看一份代码，很难还原当时的现场：接的是哪根线？上电多久按的键？串口最后吐出了什么？',
+            'Sometimes a driver is half written before the first board comes back from the fab. Other times the board is right on your desk, yet the bug a teammate hit last week refuses to show up again. Source code alone won’t tell you which pin was wired, when the button was pressed or what came out of the serial port right before it failed.',
           )}</p>
           <p>${t(
-            '我们希望，<strong>手边没有板子的人也能动手做实验，接手问题的人也能把它重做一遍。</strong>刚学单片机，可以从一盏灯看懂输入和输出。写驱动时，可以先检查芯片的初始化顺序。和同事排查故障时，可以拿同一组输入，找出结果从哪一步开始不同。',
-            'We want you to be able to <strong>run an experiment without the board on your desk, then hand it to someone else to repeat.</strong> If you’re learning, a button and an LED are enough to explore inputs and outputs. If you’re writing a driver, you can check the initialization sequence before the board arrives. When debugging together, replay the same inputs and find the first place the results differ.',
+            '我们希望，<strong>手边没有板子也能动手调程序，接手问题的人也能原样复现一遍。</strong>刚学单片机，接一个按键一盏灯就能看懂 GPIO 输入输出；写驱动时，板子还没回厂就能先验证芯片初始化顺序；和同事一起查 Bug 时，拿同一组输入重放一遍，一眼就能看出结果从哪一步开始分叉。',
+            'We want you to be able to <strong>test firmware without a board on your desk, and hand bugs to a teammate so they can reproduce them as-is.</strong> If you’re learning MCUs, a button and an LED are enough to see how GPIO works. If you’re writing a driver, you can verify your init sequence before hardware arrives. When debugging as a team, replay the exact same inputs to spot the first step where behavior diverges.',
           )}</p>
         </div>
       </section>
@@ -64,7 +64,7 @@ export function about(lang) {
             'A rotary encoder has two signal lines, A and B. The chip can tell which way you turned the dial by which signal changes first. If a clockwise click moves the menu backwards, the decoder might be wrong. Or the two wires might be crossed.',
           )}</p>
           <p>${t(
-            '我们用同一份固件做了三次仿真，每次都先顺时针转一格，再逆时针转一格。只对调两根线，串口里的正负号就换了顺序。断开 B 线，程序照常启动，却没报出方向。',
+            '我们用同一份固件跑了三次仿真，每次都先顺时针拧一格、再逆时针拧一格。只要对调两根线，串口打出的正负号顺序就反过来了；把 B 线断开，程序照常启动，但再怎么拧也不会报出方向。',
             'We ran the same firmware three times, turning the dial one click clockwise and one click back. Swapping the wires reversed the signs in the serial log. With B disconnected, the program still started but never reported a direction.',
           )}</p>
           <a class="about-link" href="parts.html#files">${t('用示例固件重做这个实验', 'Repeat this experiment')} ${arrow}</a>
@@ -74,29 +74,29 @@ export function about(lang) {
       <section>
         <h2 id="principles">${sections[2][1]}</h2>
         <div>
-          <h3>${t('尽量沿用手里的固件', 'Start with the firmware you already have')}</h3>
+          <h3>${t('直接跑你手头的固件', 'Run the firmware you already build')}</h3>
           <p>${t(
-            '在支持的板型和外设范围内，可以直接加载原工程编译出的 <a href="firmware.html">ELF 文件</a>。固件读写寄存器，虚拟芯片和板上的器件沿着接线交换信号。比如首页的按键只改变输入脚，灯亮不亮取决于程序有没有驱动输出脚。',
-            'For a supported target and peripherals, load the <a href="firmware.html">ELF file</a> from your usual build. The firmware reads and writes registers, and the simulated chip exchanges signals with the devices you wire to it. On the home page, pressing the button changes only the input pin. The firmware decides whether to drive the LED.',
+            '只要芯片和用到的外设在支持范围内，直接加载工程编译出来的 <a href="firmware.html">ELF 文件</a>就行，不用专门为仿真改写代码。固件像在真芯片上一样读写寄存器，虚拟芯片和板外器件沿着接线传递信号。比如首页的按键只会拉高或拉低输入脚，灯亮不亮完全取决于固件有没有去驱动输出脚。',
+            'As long as your chip and peripherals are supported, load the <a href="firmware.html">ELF file</a> straight from your usual build—no simulator-specific rewrite required. Your code reads and writes registers just like on real silicon, and signals travel across the wiring to virtual parts. On the home page, pressing the button only changes the input pin; whether the LED lights up is entirely up to your firmware.',
           )}</p>
-          <h3>${t('让判断有依据', 'Show how a result came about')}</h3>
+          <h3>${t('让定位问题有迹可循', 'See what actually happened on the wires')}</h3>
           <p>${t(
-            '屏幕一片空白时，先看看芯片有没有发出时钟，再看屏幕的片选信号和收到的数据。工作台可以暂停、单步、看寄存器，也能用<a href="signals.html#bus">逻辑分析仪</a>把总线上的变化串起来。找到关键的一段操作后，还可以把它写成<a href="review.html">能反复执行的测试</a>，以后改了代码再跑一次。',
-            'When a display stays blank, check for a clock signal, then look at chip select and the data on the wire. Pause, step through instructions and inspect registers, or use the <a href="signals.html#bus">logic analyzer</a> to follow a bus transaction. Once you know which inputs matter, turn them into a <a href="review.html">repeatable test</a> for the next build.',
+            '屏幕点不亮时，不用瞎猜——先看芯片有没有发出时钟，再看片选拉没拉低、总线上发了什么数据。工作台支持暂停、单步和查看寄存器，也能用<a href="signals.html#bus">逻辑分析仪</a>把整段总线通信串起来看。定位出关键触发步骤后，可以保存成<a href="review.html">可重复运行的测试用例</a>，以后改完代码直接回归。',
+            'When a display stays blank, you don’t have to guess—check whether the clock is toggling, then inspect chip select and the bytes on the wire. Pause, step through instructions, inspect registers, or open the <a href="signals.html#bus">logic analyzer</a> to trace bus transactions. Once you’ve nailed down the trigger, turn it into a <a href="review.html">repeatable test</a> to guard future builds.',
           )}</p>
-          <h3>${t('让同事也能重现问题', 'Give the next person a test they can run')}</h3>
+          <h3>${t('把“复现步骤”变成能直接跑的用例', 'Hand off a runnable repro, not a vague report')}</h3>
           <p>${t(
-            '比起一句“旋钮方向反了”，一份能重跑的记录更有用。上面的<a href="parts.html#check">编码器用例</a>写明了什么时候转、往哪边转、哪些引脚应该变化。把用例和接线图交给同事，对方另备同一份固件和器件模块，就能用同版工作台复查两次转动的结果。',
-            'A runnable test tells a colleague more than “the dial runs backwards”. The <a href="parts.html#check">encoder case</a> specifies when to turn the dial, which way to turn it and which pins should change. Share the case and wiring diagram. With the matching firmware and device module supplied separately, a colleague can repeat both turns on the same workbench version.',
+            '比起丢给同事一句“旋钮转反了”，一份能直接重跑的用例管用得多。上面的<a href="parts.html#check">编码器用例</a>明确记录了何时旋转、往哪边转以及预期引脚变化。用例文件本身不包含固件；把用例和接线图发给同事，对方加载同一份固件和器件模块，就能在同版本工作台里一键复现两次转动的结果。',
+            'A runnable repro beats “the dial runs backwards” every time. The <a href="parts.html#check">encoder case</a> records when to turn the dial, which way and which pins should respond. The case file doesn’t include your firmware—share the case and wiring diagram, and once a teammate loads the same firmware and device module in the same workbench version, they can replay both turns with one click.',
           )}</p>
-          <h3>${t('由你决定在哪里运行、怎样扩展', 'Choose where to run it and what to add')}</h3>
+          <h3>${t('本地运行，按需扩展', 'Run locally, extend as needed')}</h3>
           <p>${t(
-            '网页版的仿真在你的电脑上运行，打开本地固件不需要上传。你也可以<a href="install.html#static">自己部署网页</a>。上面的旋钮用 <a href="parts.html">Part SDK</a> 编写，逻辑分析仪用的是 <a href="tools.html">Tool SDK</a>。如果项目里缺一颗器件，或者你想换一种方式看数据，可以从这两个例子改起。',
-            'The browser runs the simulation on your computer. Opening local firmware doesn’t require uploading it. You can also <a href="install.html#static">host the site yourself</a>. The encoder above uses the <a href="parts.html">Part SDK</a>, and the logic analyzer uses the <a href="tools.html">Tool SDK</a>. Both are starting points for adding a missing device or building a different view of your data.',
+            '网页版仿真全程在你本地电脑执行，打开本地固件不会上传服务器，你也可以<a href="install.html#static">自己私有化部署</a>。上面的编码器是用 <a href="parts.html">Part SDK</a> 写的，逻辑分析仪用的是 <a href="tools.html">Tool SDK</a>。如果手头缺某颗外设芯片，或者想定制专属的调试面板，直接从这两个例子改起就行。',
+            'The browser workbench runs entirely on your machine, so local firmware stays local, and you can also <a href="install.html#static">self-host the site</a>. The encoder above is built with the <a href="parts.html">Part SDK</a>, and the logic analyzer with the <a href="tools.html">Tool SDK</a>—both make good templates if you need a missing part or a custom debug view.',
           )}</p>
           <p>${t(
-            '跑回归测试时，可以从<a href="cli.html">命令行</a>执行用例。习惯用 AI 辅助调试的开发者，也可以通过本地 <a href="mcp.html">MCP 服务</a>，让自己选的客户端运行指定实验、查阅结果。',
-            'For regression testing, run cases from the <a href="cli.html">command line</a>. If you use an AI assistant, the local <a href="mcp.html">MCP server</a> lets your chosen client run the experiments you specify and inspect the results.',
+            '跑回归测试时，可以直接用<a href="cli.html">命令行</a>批量执行用例。如果你习惯用 AI 助手协同调试，也可以接入本地 <a href="mcp.html">MCP 服务</a>，让它帮你跑指定实验并读取波形和串口结果。',
+            'For regression suites, run cases from the <a href="cli.html">command line</a>. If you debug with an AI assistant, the local <a href="mcp.html">MCP server</a> lets your chosen client execute experiments and read back the results.',
           )}</p>
         </div>
       </section>
@@ -104,12 +104,12 @@ export function about(lang) {
         <h2 id="limits">${sections[3][1]}</h2>
         <div>
           <p>${t(
-            '目前工作台一次模拟一块板，内置 STM32F429ZI、STM32U585CI 和 ESP32-S3。选对型号只是第一步，还得看固件的启动方式和用到的外设是否在<a href="support.html#targets">支持范围</a>内。',
-            'The workbench simulates one board at a time. Built-in targets are STM32F429ZI, STM32U585CI and ESP32-S3. Even with the right chip selected, check that the model <a href="support.html#targets">supports the boot path and peripherals</a> your firmware needs.',
+            '目前工作台一次只模拟一块开发板，内置 STM32F429ZI、STM32U585CI 和 ESP32-S3。选对芯片型号只是第一步，动工前记得先确认固件的启动方式和用到的外设都在<a href="support.html#targets">支持范围</a>内。',
+            'Right now the workbench simulates one board at a time, with STM32F429ZI, STM32U585CI and ESP32-S3 built in. Picking the right chip is only step one—check that your firmware’s boot mode and peripherals are covered in the <a href="support.html#targets">compatibility scope</a>.',
           )}</p>
           <p>${t(
-            '回到那个旋钮：仿真能帮你判断接反两根线会发生什么。至于手里这只旋钮的触点会抖多久、板上的干扰会不会引起误计数，还是要接上实物去量。',
-            'Back to the dial: simulation can show what happens when the wires are swapped. To find out how long the contacts on your particular encoder bounce, or whether electrical noise causes extra counts, measure the real board.',
+            '回到前面那个旋钮：仿真能帮你立刻验证“两根线接反会怎样”，但你手里这颗编码器机械触点会抖多久、PCB 上的电磁干扰会不会导致误计数，这些物理特性还是得上实板拿示波器量。',
+            'Back to that encoder: simulation tells you right away what swapped wires do. To see how long your real mechanical contacts bounce or whether board noise triggers false counts, you still need real hardware and a scope.',
           )}</p>
           <div class="actions"><a class="primary" href="../lab/?demo=f429-button-led-uart">${t('试试按键点灯', 'Try the button lab')} ${arrow}</a><a class="secondary" href="samples.html">${t('浏览全部示例', 'All examples')}</a></div>
         </div>

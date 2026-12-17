@@ -14,9 +14,9 @@ export function shell(lang, slug, title, desc, body) {
 <body><a class="skip" href="#main">${t('跳至正文', 'Skip to content')}</a>
 <header><nav class="wrap"><a class="logo" href="./">${mark}</a>
 <a href="about.html"${slug === 'about' ? ' aria-current="page"' : ''}>${t('介绍', 'About')}</a>
-<a href="./#examples">${t('示例', 'Examples')}</a><a href="start.html">${t('手册', 'Manual')}</a><a href="sdk.html">SDK</a><span class="more-links"><a href="matrix.html"${slug === 'matrix' ? ' aria-current="page"' : ''}>${t('支持与测试', 'Compatibility')}</a><a href="community.html"${slug === 'community' ? ' aria-current="page"' : ''}>${t('下载与反馈', 'Downloads & feedback')}</a></span><a id="language" lang="${other}" hreflang="${other}" href="../${other}/${slug}.html"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16"/></svg>${t('English', '中文')}</a></nav></header>
+<a href="./#examples">${t('示例', 'Examples')}</a><a href="start.html">${t('手册', 'Manual')}</a><a href="sdk.html">SDK</a><span class="more-links"><a href="matrix.html"${slug === 'matrix' ? ' aria-current="page"' : ''}>${t('支持清单', 'Support matrix')}</a><a href="community.html"${slug === 'community' ? ' aria-current="page"' : ''}>${t('试用与反馈', 'Preview & feedback')}</a></span><a id="language" lang="${other}" hreflang="${other}" href="../${other}/${slug}.html"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16"/></svg>${t('English', '中文')}</a></nav></header>
 <main id="main" tabindex="-1" class="wrap">${body}</main>
-<footer><div class="wrap"><strong>BoardEcho <span class="site-version">v${product}</span></strong><a href="community.html#feedback">${t('QQ 群', 'QQ group')} 1139768563</a><a href="community.html#github">GitHub</a><a href="install.html">${t('安装与部署', 'Install & host')}</a><a href="support.html">${t('支持范围', 'Compatibility')}</a><a href="tools.html">Tool SDK</a><a href="parts.html">Part SDK</a><a href="support.html#notices">${t('许可与署名', 'Licences')}</a><a href="#main">↑ ${t('回到顶部', 'Top')}</a></div></footer></body></html>`;
+<footer><div class="wrap"><strong>BoardEcho <span class="site-version">v${product}</span></strong><a href="community.html#feedback">${t('QQ 群', 'QQ group')} 1139768563</a><a href="community.html#github">GitHub</a><a href="install.html">${t('安装与部署', 'Install & host')}</a><a href="support.html">${t('常见问题与边界', 'Limits & FAQ')}</a><a href="tools.html">Tool SDK</a><a href="parts.html">Part SDK</a><a href="support.html#notices">${t('许可与署名', 'Licences')}</a><a href="#main">↑ ${t('回到顶部', 'Top')}</a></div></footer></body></html>`;
 }
 const picks = [
   [
@@ -70,22 +70,22 @@ export function home(lang) {
  <section class="overview">
    <h2>${t('BoardEcho 是什么？', 'What is BoardEcho?')}</h2>
    <div><p>${t(
-     '它是一个虚拟硬件实验台。手边没有开发板时，你可以加载给板子编译的固件，接上虚拟器件，从串口和引脚波形里看程序做了什么。遇到问题，还能把接线和操作记录下来，留给别人复查。',
-     'BoardEcho is a virtual electronics workbench. Even without the board on your desk, you can run the firmware you built for it, connect virtual devices and follow the signals on each pin. Save the wiring and inputs so someone else can repeat the experiment.',
+     '一个跑在浏览器里的虚拟硬件实验台。手边没有开发板时，你可以直接加载给芯片编译好的固件、接上虚拟器件，从串口日志和引脚波形里看程序到底做了什么。遇到问题，还能把接线和操作步骤打包发给同事直接复现。',
+     'BoardEcho is a virtual hardware workbench in your browser. Even without a board on your desk, load the firmware you built for the chip, wire up virtual peripherals, and inspect serial output and pin waveforms. When something goes wrong, save the wiring and inputs so a teammate can reproduce it directly.',
    )}</p>
    <a href="about.html">${t('了解用途与设计理念', 'Why we built BoardEcho')} ${arrow}</a></div>
  </section>
  <section id="examples"><div class="section-title"><h2>${t('换块板子试试', 'More experiments')}</h2><a href="samples.html">${t('全部示例', 'All examples')} ${arrow}</a></div>
  <div class="picks">${picks.map(([id, chip, cn, en, d, e, art]) => `<a class="pick" href="../lab/?demo=${id}"><svg viewBox="0 0 88 68" width="82" height="63" aria-hidden="true">${art}</svg><div><small>${chip}</small><h3>${t(cn, en)} <span>↗</span></h3><p>${t(d, e)}</p></div></a>`).join('')}</div>
  </section>
- <section class="book"><div><h2>${t('在自己的工程里用', 'Bring your own project')}</h2><p>${t('仿真在本机运行。加载本地固件时，工作台不需要把它上传到服务器。', 'Simulation runs on your computer. You can open a local firmware file without uploading it to a server.')}</p></div>
+ <section class="book"><div><h2>${t('在自己的工程里用', 'Bring your own project')}</h2><p>${t('仿真全程在你本地浏览器里运行，加载本地固件不会上传到任何服务器。', 'Simulation runs entirely in your local browser—opening your own firmware never uploads it to a server.')}</p></div>
  <div>${[
-   ['matrix', '查看板型、外设和固件测试', 'See boards, devices and test results'],
-   ['community', '下载、GitHub 与问题反馈', 'Downloads, GitHub and feedback'],
-   ['firmware', '加载我的 ELF 文件', 'Open my ELF file'],
-   ['signals', '抓取 GPIO 和总线波形', 'Capture GPIO and bus signals'],
-   ['cli', '用命令行重复一次实验', 'Repeat a test from the command line'],
-   ['sdk', '开发器件或工作台插件', 'Build a device or a workbench tool'],
+   ['matrix', '查芯片、外设和实测清单', 'Check boards, peripherals and test status'],
+   ['community', '在线试用、示例文件与反馈', 'Preview, sample files and feedback'],
+   ['firmware', '加载自己编译的 ELF / HEX / BIN', 'Load your own ELF, HEX or BIN'],
+   ['signals', '抓取 GPIO 和 SPI / I²C 波形', 'Capture GPIO, SPI and I²C waveforms'],
+   ['cli', '用命令行跑自动化回归', 'Run repeatable tests from the CLI'],
+   ['sdk', '扩展新器件或工作台面板', 'Build custom devices or workbench panels'],
  ]
    .map(([id, cn, en]) => `<a href="${id}.html">${t(cn, en)}${arrow}</a>`)
    .join('')}</div></section>

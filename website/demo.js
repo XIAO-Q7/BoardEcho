@@ -60,14 +60,14 @@ function start(id) {
       if (drive)
         status(
           'ready',
-          '按住橙色按钮或键盘 B，观察 LD1。',
-          'Hold the orange button or the B key. Watch LD1.',
+          '按住橙色按钮 B1 或键盘 B 键，观察 PB0 和绿灯 LD1。',
+          'Hold the orange B1 button or the B key and watch PB0 and LD1.',
         );
       else
         status(
           'ready',
-          '再按 B1。空循环不驱动 PB0，Z 表示悬空。',
-          'Try B1 again. The empty loop leaves PB0 floating (Z).',
+          '再按 B1：空循环不驱动 PB0，所以显示 Z（高阻悬空），灯不会亮。',
+          'Press B1 again: the empty loop never drives PB0, so it stays Z (floating) and LD1 stays off.',
         );
     };
     timeout = setTimeout(() => fail('Timeout'), 30000);

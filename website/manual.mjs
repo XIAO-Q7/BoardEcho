@@ -45,6 +45,13 @@ export function manual(lang, write) {
         fence = { name: line.slice(3), lines: [] };
         continue;
       }
+      const sub = line.match(/^### (.*)$/);
+      if (sub) {
+        const title = pair(sub[1]);
+        section.content += ' ' + title;
+        page.html += `<h3>${escape(title)}</h3>`;
+        continue;
+      }
       const heading = line.match(/^(#{1,2}) ([\w-]+) (.*)$/);
       if (heading) {
         const [, kind, id, labels] = heading,
