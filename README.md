@@ -60,7 +60,7 @@ BOARDECHO_BOARD_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/boardecho-board" n
 
 ## 试用包和发行
 
-`main` 验证通过后会保留试用包。手动选择全平台演练时，需各目标在本机运行并通过解压检查。普通提交不创建标签或正式发行。版本 PR 和 Tag 的使用方法见 [发行说明](docs/releasing.md)，原生包启动方法见 [便携版](docs/portable.md)。
+向 `main` 普通推送时只执行验证，不上传试用包；如需试用包，可手动运行 `BoardEcho verification`。手动选择全平台演练时，需各目标在本机运行并通过解压检查。普通提交不创建标签或正式发行。版本 PR 和 Tag 的使用方法见 [发行说明](docs/releasing.md)，原生包启动方法见 [便携版](docs/portable.md)。
 
 ## 官网和双语手册
 

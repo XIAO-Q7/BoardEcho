@@ -1,11 +1,12 @@
 # BoardEcho 版本和发行
 
-**正常开发只生成试用包，任何自动任务都不会正式发布、部署网站或修改可见性。**
+**日常提交只验证，试用包按需手动生成。任何自动任务都不会正式发布、部署网站或修改可见性。**
 
 ## 日常开发
 
-- PR 原则上只读验证。面向 `main` 的 PR 跑 `npm run verify`；提交到 `main` 后还会构建并验证试用包，保留 14 天。下载对应 Actions 运行的 `packages-base-<提交号>`，先解压外层，再在里面执行 `sha256sum -c SHA256SUMS`。
-- `BoardEcho verification` 可在 Actions 手动运行，勾选 `all_platforms` 演练全部平台。即使手动选了标签，也只会生成试用包。完整演练下载 `BoardEcho-all-<提交号>`，而非中间构建输入或单项归档。平台缺失、校验失败、未执行跨端验证都不能进入草稿阶段。
+- 面向 `main` 的 PR 和推送到 `main` 的提交都运行 `npm run verify`，不打包或上传试用包。版本提案由独立工作流处理。
+- 在 Actions 手动运行 `BoardEcho verification`。使用默认设置时，下载含 Linux x64 的基础试用包 `packages-base-<提交号>`；勾选 `all_platforms` 时，下载全平台汇总包 `BoardEcho-all-<提交号>`。两种方式的最终试用包均保留 7 天。先解压外层，再在里面执行 `sha256sum -c SHA256SUMS`。即使手动选择标签，也只生成试用包，不创建发行草稿。
+- 全平台演练和标签构建中的基础包、`verified-build-inputs` 及各平台单项归档均为中间产物，只保留 1 天。推送 `v*` 标签时，汇总包也只在 Actions 保留 1 天，用于向发行草稿转交文件。平台缺失、校验失败、未执行跨端验证都不能进入草稿阶段。
 - Linux x64 本地复现：按主 README 准备工具，使用官方 Node 24 发行版（含 LICENSE），从干净检出依次运行 `npm ci --include=dev`、`npm run verify`、`npm run release:preview`。输出默认在 `dist/release/`，为防止混版要求目录为空。也可传 `npm run release:preview -- dist/check-2` 指定新目录。不要混用不同提交的资源。
 
 ## 生成更新日志与版本提案

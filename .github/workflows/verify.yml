@@ -60,7 +60,7 @@ jobs:
           npm run verify
           test -z "$(git status --porcelain -uall)"
       - name: Package and run extracted archives
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || env.RELEASE_TAG != ''
         shell: bash
         run: |
           if [[ -n $RELEASE_TAG || $FULL == true ]]; then
@@ -72,12 +72,12 @@ jobs:
         env:
           FULL: ${{ inputs.all_platforms }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || env.RELEASE_TAG != ''
         with:
           name: packages-base-${{ github.sha }}
           path: dist/release/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ (env.RELEASE_TAG != '' || inputs.all_platforms) && 1 || 7 }}
           compression-level: 0
           overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -132,7 +132,7 @@ jobs:
           path: dist/release/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          retention-days: 1
           overwrite: true
   collect:
     needs: [single-board, native]
@@ -155,7 +155,7 @@ jobs:
           path: dist/release/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: ${{ env.RELEASE_TAG != '' && 1 || 7 }}
           overwrite: true
   draft:
     needs: collect
