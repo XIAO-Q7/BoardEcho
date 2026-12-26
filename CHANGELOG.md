@@ -1,8 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.1 · 待发布 / Unreleased
-
-<!-- first-release -->
+## 0.0.1 · 单板仿真 / Single-board simulation
 
 ### 先试一次 / Start here
 
