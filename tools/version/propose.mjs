@@ -37,7 +37,7 @@ for (let i = 0; i + 1 < fields.length; i += 2) commits.push({ sha: fields[i], me
 const github = await GitHub.create({ owner: 'XIAO-Q7', repo: 'BoardEcho', defaultBranch: 'main' });
 const strategy = await buildStrategy({
   github, releaseType: 'simple', targetBranch: 'main', includeComponentInTag: false,
-  initialVersion: '0.1.0-beta.1', versioning: 'prerelease', prerelease: true, prereleaseType: 'beta',
+  initialVersion: '0.0.1', versioning: 'default',
   bumpMinorPreMajor: true, skipGithubRelease: true,
   changelogSections: [
     ['feat', '新功能'], ['fix', '问题修复'], ['perf', '性能优化'], ['refactor', '重构'],

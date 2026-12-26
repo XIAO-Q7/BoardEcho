@@ -1,26 +1,17 @@
-name: BoardEcho verification
+name: BoardEcho release
 on:
   push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      all_platforms:
-        description: 'Build and test all portable targets without creating a release'
-        type: boolean
-        default: false
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 env:
-  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
+  RELEASE_TAG: ${{ github.ref_name }}
 concurrency:
   group: verify-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: false
 jobs:
   single-board:
-    if: github.event_name != 'push' || !github.event.deleted
+    if: github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -29,7 +20,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Check version, tag target and main ancestry
-        if: env.RELEASE_TAG != ''
         run: python3 tools/release.py label --tag "$RELEASE_TAG"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -60,28 +50,19 @@ jobs:
           npm run verify
           test -z "$(git status --porcelain -uall)"
       - name: Package and run extracted archives
-        if: github.event_name == 'workflow_dispatch' || env.RELEASE_TAG != ''
         shell: bash
         run: |
-          if [[ -n $RELEASE_TAG || $FULL == true ]]; then
-            bash tools/preview.sh dist/release "$RELEASE_TAG" dist/transfer
-          else
-            bash tools/preview.sh dist/release
-          fi
+          bash tools/preview.sh dist/release "$RELEASE_TAG" dist/transfer
           test -z "$(git status --porcelain -uall)"
-        env:
-          FULL: ${{ inputs.all_platforms }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'workflow_dispatch' || env.RELEASE_TAG != ''
         with:
           name: packages-base-${{ github.sha }}
           path: dist/release/
           if-no-files-found: error
-          retention-days: ${{ (env.RELEASE_TAG != '' || inputs.all_platforms) && 1 || 7 }}
+          retention-days: 1
           compression-level: 0
           overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.RELEASE_TAG != '' || inputs.all_platforms
         with:
           name: verified-build-inputs
           path: dist/transfer/
@@ -90,7 +71,6 @@ jobs:
           overwrite: true
   native:
     needs: single-board
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.all_platforms
     strategy:
       fail-fast: false
       matrix:
@@ -155,7 +135,7 @@ jobs:
           path: dist/release/
           if-no-files-found: error
           compression-level: 0
-          retention-days: ${{ env.RELEASE_TAG != '' && 1 || 7 }}
+          retention-days: 1
           overwrite: true
   draft:
     needs: collect
@@ -184,5 +164,4 @@ jobs:
             exit 1
           fi
           flags=(--draft --verify-tag --repo "$GITHUB_REPOSITORY" --title "BoardEcho $RELEASE_TAG" --notes-file RELEASE_NOTES.md)
-          if [[ $RELEASE_TAG == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" "${flags[@]}" BoardEcho-* CHANGELOG.md RELEASE_NOTES.md SHA256SUMS

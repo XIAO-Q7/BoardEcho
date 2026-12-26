@@ -9,6 +9,19 @@ import release
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_remote_release_trigger(self):
+        workflows = release.ROOT / '.github/workflows'
+        # Keep the complete event block explicit. GitHub globs use + for one or more.
+        spec = (workflows / 'verify.yml').read_text('utf8')
+        events = spec.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
+        self.assertEqual(events, "  push:\n    tags: ['v[0-9]+.[0-9]+.[0-9]+']")
+        self.assertFalse((workflows / 'version.yml').exists())
+        self.assertNotIn('workflow_dispatch', spec)
+        self.assertNotIn('pull_request', spec)
+        self.assertIn('github.event.created && !github.event.deleted && !github.event.forced', spec)
+        self.assertIn('finish --all --tag', spec)
+        self.assertIn('--draft --verify-tag', spec)
+
     def test_product_licences(self):
         import json
         root = release.ROOT

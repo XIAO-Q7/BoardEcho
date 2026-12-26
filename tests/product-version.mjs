@@ -4,8 +4,10 @@ import { execFileSync } from 'node:child_process';
 const read = (p) => readFileSync(p, 'utf8');
 const product = JSON.parse(read('package.json')).version;
 const declared = read('version.txt').trim();
-assert.equal(product, declared === '0.0.0' ? '0.1.0-beta.1' : declared);
+assert.equal(product, declared);
+assert.notEqual(product, '0.0.0');
 const lock = JSON.parse(read('package-lock.json'));
+assert.equal(lock.version, product);
 for (const name of ['', 'local-bridge', 'protocol', 'workbench-ui', 'web-app', 'vscode-ext']) {
   const path = name ? 'packages/' + name : '';
   assert.equal(JSON.parse(read((path ? path + '/' : '') + 'package.json')).version, product, path);

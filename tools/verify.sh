@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local and PR verification share the same build. Run npm ci --include=dev first.
+# Local and release verification share the same build. Run npm ci --include=dev first.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset TEST_VENDOR MONITOR_KERNEL

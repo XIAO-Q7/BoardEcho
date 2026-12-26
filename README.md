@@ -42,7 +42,7 @@ npm run dev
 - `packages`：协议、单板 Web、工作台组件、本地桥和 VS Code 扩展。`part-sdk`：板外器件；`examples`：固件和电路。已有工程及录制文件沿用原有协议标识。
 - [自动化](docs/automation.md) · [MCP](docs/mcp.md) · [工具插件](docs/tool-plugins.md) · [器件 SDK](part-sdk/README.md) · [示例](examples/README.md)
 
-从干净检出执行 `npm ci --include=dev` 后，运行 `npm run verify` 可一键重建并验证单板产品。需要 Chromium（`CHROMIUM_PATH` 指向浏览器，或用 `node node_modules/playwright-core/cli.js install chromium --only-shell` 安装）。面向 main 的 PR 与手动工作流使用同一入口，不部署、不发布。也可在完成 bootstrap 后分项运行：
+在 Linux x64 运行 `npm run ci:local` 安装锁定依赖并执行 `npm run verify`，重建并验证单板产品。需要 Chromium（`CHROMIUM_PATH` 指向浏览器，或先运行 `npm ci --include=dev`，再用 `node node_modules/playwright-core/cli.js install chromium --only-shell` 安装）。这是本地命令，不会推送或发布。也可在完成 bootstrap 后分项运行：
 
 ```sh
 cargo test --locked --release --workspace --all-features
@@ -60,7 +60,7 @@ BOARDECHO_BOARD_BIN="${CARGO_TARGET_DIR:-$PWD/target}/release/boardecho-board" n
 
 ## 试用包和发行
 
-向 `main` 普通推送时只执行验证，不上传试用包；如需试用包，可手动运行 `BoardEcho verification`。手动选择全平台演练时，需各目标在本机运行并通过解压检查。普通提交不创建标签或正式发行。版本 PR 和 Tag 的使用方法见 [发行说明](docs/releasing.md)，原生包启动方法见 [便携版](docs/portable.md)。
+在干净的 Linux x64 检出上运行 `npm run ci:local -- --package`，可在验证后生成并解压试跑本地预览包。分支推送、PR 和预发布标签不触发 GitHub Actions。只有新建并推送正式版本标签（如 `v0.0.1`）才运行远端四平台构建，全部通过后创建待审核的发行草稿。详见[发行说明](docs/releasing.md)和[便携版](docs/portable.md)。
 
 ## 官网和双语手册
 

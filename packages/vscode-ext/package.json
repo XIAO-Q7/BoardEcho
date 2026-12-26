@@ -3,7 +3,7 @@
   "license": "Apache-2.0",
   "displayName": "BoardEcho Circuit Workbench",
   "description": "Wire and debug STM32 firmware in a simulated circuit inside VS Code.",
-  "version": "0.1.0-beta.1",
+  "version": "0.0.1",
   "private": true,
   "publisher": "boardecho",
   "engines": {
