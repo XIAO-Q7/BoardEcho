@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 export const product = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 if (!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(product)) throw Error('Invalid product version');
 export const languages = ['zh', 'en'];
+export const repo = 'https://github.com/XIAO-Q7/BoardEcho';
 export const text = (lang) => (zh, en) => (lang === 'zh' ? zh : en);
 export const mark = '<img src="../mark.svg" width="32" height="32" alt="">BoardEcho';
 export const arrow =
@@ -14,9 +15,9 @@ export function shell(lang, slug, title, desc, body) {
 <body><a class="skip" href="#main">${t('跳至正文', 'Skip to content')}</a>
 <header><nav class="wrap"><a class="logo" href="./">${mark}</a>
 <a href="about.html"${slug === 'about' ? ' aria-current="page"' : ''}>${t('介绍', 'About')}</a>
-<a href="./#examples">${t('示例', 'Examples')}</a><a href="start.html">${t('手册', 'Manual')}</a><a href="sdk.html">SDK</a><span class="more-links"><a href="matrix.html"${slug === 'matrix' ? ' aria-current="page"' : ''}>${t('支持清单', 'Support matrix')}</a><a href="community.html"${slug === 'community' ? ' aria-current="page"' : ''}>${t('试用与反馈', 'Preview & feedback')}</a></span><a id="language" lang="${other}" hreflang="${other}" href="../${other}/${slug}.html"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16"/></svg>${t('English', '中文')}</a></nav></header>
+<a href="./#examples">${t('示例', 'Examples')}</a><a href="start.html">${t('手册', 'Manual')}</a><a href="sdk.html">SDK</a><span class="more-links"><a href="matrix.html"${slug === 'matrix' ? ' aria-current="page"' : ''}>${t('支持清单', 'Support matrix')}</a><a href="community.html"${slug === 'community' ? ' aria-current="page"' : ''}>${t('下载与反馈', 'Downloads & feedback')}</a></span><a id="language" lang="${other}" hreflang="${other}" href="../${other}/${slug}.html"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10h16"/></svg>${t('English', '中文')}</a></nav></header>
 <main id="main" tabindex="-1" class="wrap">${body}</main>
-<footer><div class="wrap"><strong>BoardEcho <span class="site-version">v${product}</span></strong><a href="community.html#feedback">${t('QQ 群', 'QQ group')} 1139768563</a><a href="community.html#github">GitHub</a><a href="install.html">${t('安装与部署', 'Install & host')}</a><a href="support.html">${t('常见问题与边界', 'Limits & FAQ')}</a><a href="tools.html">Tool SDK</a><a href="parts.html">Part SDK</a><a href="support.html#notices">${t('许可与署名', 'Licences')}</a><a href="#main">↑ ${t('回到顶部', 'Top')}</a></div></footer></body></html>`;
+<footer><div class="wrap"><strong>BoardEcho <span class="site-version">v${product}</span></strong><a href="community.html#feedback">${t('QQ 群', 'QQ group')} 1139768563</a><a href="${repo}">GitHub</a><a href="install.html">${t('安装与部署', 'Install & host')}</a><a href="support.html">${t('常见问题与边界', 'Limits & FAQ')}</a><a href="tools.html">Tool SDK</a><a href="parts.html">Part SDK</a><a href="support.html#notices">${t('许可与署名', 'Licences')}</a><a href="#main">↑ ${t('回到顶部', 'Top')}</a></div></footer></body></html>`;
 }
 const picks = [
   [
@@ -59,9 +60,10 @@ export function home(lang) {
     t('嵌入式仿真平台', 'Embedded simulator'),
     desc,
     `
- <section class="hero"><div class="intro"><div class="eyebrow"><i></i>${t('嵌入式仿真平台', 'Embedded simulator')} · v${product}</div>
+ <section class="hero"><div class="intro"><div class="eyebrow"><i></i>${t('开源嵌入式仿真平台', 'Open-source simulator')} · v${product}</div>
  <h1>${t('真实固件。<br><em>虚拟硬件。</em>', 'Real firmware.<br><em>Virtual hardware.</em>')}</h1><p>${desc}</p>
- <div class="actions"><a class="primary" id="open-lab" href="../lab/?demo=f429-button-led-uart">${t('打开工作台', 'Open workbench')} ${arrow}</a><a class="secondary" href="start.html">${t('查看手册', 'Read the manual')}</a></div></div>
+ <div class="actions"><a class="primary" id="open-lab" href="../lab/?demo=f429-button-led-uart">${t('打开工作台', 'Open workbench')} ${arrow}</a><a class="secondary" href="community.html#downloads">${t('下载', 'Download')} v${product}</a></div>
+ <div class="release-links"><a href="${repo}">${t('GitHub 源码', 'Source on GitHub')}</a><a href="start.html">${t('查看手册', 'Read the manual')}</a></div></div>
  <section id="bench" data-state="loading" aria-label="${t('按键点灯仿真', 'Interactive button and LED')}">
  <div class="controls"><strong>STM32F429ZI</strong><div><button id="drive" aria-pressed="true">${t('按键点灯', 'Button & LED')}</button><button id="noop" aria-pressed="false">${t('空循环', 'No-op')}</button></div></div>
  ${board}
@@ -81,7 +83,7 @@ export function home(lang) {
  <section class="book"><div><h2>${t('在自己的工程里用', 'Bring your own project')}</h2><p>${t('仿真全程在你本地浏览器里运行，加载本地固件不会上传到任何服务器。', 'Simulation runs entirely in your local browser—opening your own firmware never uploads it to a server.')}</p></div>
  <div>${[
    ['matrix', '查芯片、外设和实测清单', 'Check boards, peripherals and test status'],
-   ['community', '在线试用、示例文件与反馈', 'Preview, sample files and feedback'],
+   ['community', '下载便携版、示例与 SDK', 'Download portable builds, examples and SDKs'],
    ['firmware', '加载自己编译的 ELF / HEX / BIN', 'Load your own ELF, HEX or BIN'],
    ['signals', '抓取 GPIO 和 SPI / I²C 波形', 'Capture GPIO, SPI and I²C waveforms'],
    ['cli', '用命令行跑自动化回归', 'Run repeatable tests from the CLI'],

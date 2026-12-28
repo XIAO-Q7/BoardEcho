@@ -4,11 +4,13 @@
 
 For new or changed parts, include the [validation worksheet](part-sdk/MODEL-CHECKLIST.md). Simulation-only results are welcome when labelled as such. Report virtual latency and host cost separately.
 
-在 QQ 群 **1139768563** 或有权限访问仓库时的 [Issues](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose) 报告问题。先说明版本、系统、板型、启动方式、接线、操作顺序、预期与实际结果。如果报告差异，请区分仿真记录和实板测量，优先给可公开的最小复现。可先查[已知限制](https://boardecho.pages.dev/zh/matrix)。
+发现问题或有功能建议？先查[已知限制](https://boardecho.pages.dev/zh/matrix)和[已有讨论](https://github.com/XIAO-Q7/BoardEcho/issues)。登录 GitHub 后即可[提交 Issue](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose)，也可以在 QQ 群 **1139768563** 交流。
+
+报告问题时，请写明 BoardEcho 版本、系统、板型、启动方式、接线和最短复现步骤，以及你预期和实际看到的结果。若有实板对照，请把仿真记录和实板测量分开列出。能用内置示例复现时，贴出示例链接和操作顺序即可。
 
 不要发送本机桥接网址、密钥、板卡标识、私有固件、Flash 或未审查的日志。怀疑安全问题时不要公开贴出敏感细节，先向维护者索取私下联系渠道。群聊不是保密渠道。
 
-建议改动先描述使用场景，附最小测试和反例。不要按固件名称、地址或样例特判。准备好依赖后执行 `npm run verify`，注明操作系统和没跑的测试。
+提交改动时，先 Fork 仓库，在自己的分支上修改，再向 `main` 发起 Pull Request。说明使用场景，行为变更请附最小测试和反例。不要按固件名称、地址或样例特判。在 Linux x64 上按 [README](README.md) 准备工具链和 Chromium，运行 `npm run ci:local`。在 PR 中注明环境、验证结果和没跑的测试。仅修改文档时，说明核对了哪些链接或操作步骤即可。
 
 ## 提交贡献
 
@@ -18,9 +20,11 @@ For new or changed parts, include the [validation worksheet](part-sdk/MODEL-CHEC
 
 ## Contributing changes
 
-Report the version, host, board, boot mode, wiring, input sequence and expected vs actual results via QQ **1139768563** or GitHub Issues if you have access. Distinguish simulation evidence from physical tests. Prefer a small shareable example. Never post credentials, bridge URLs, private images or unreviewed traces. Ask for a private channel for sensitive issues.
+Check the [support matrix](https://boardecho.pages.dev/en/matrix) and [existing issues](https://github.com/XIAO-Q7/BoardEcho/issues) first. Sign in to GitHub to [report a bug or request a feature](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose), or join QQ group **1139768563**. For a bug, include the BoardEcho version, host OS, board, boot mode, wiring, shortest steps to reproduce, and expected versus actual results. If a built-in example reproduces it, link to it and list your inputs. Keep simulation results separate from hardware measurements.
 
-Discuss changes first. Include a failing case and a control, avoid firmware-specific shortcuts and record the result of `npm run verify`.
+Never post credentials, bridge URLs, board identifiers, private firmware, Flash dumps or unreviewed logs. Ask the maintainers for a private channel before sharing sensitive details.
+
+Fork the repository, make changes on a branch and open a pull request against `main`. Explain the use case. For behaviour changes, include a minimal test and a control. Avoid firmware-specific shortcuts. On Linux x64, set up the toolchain and Chromium as described in the [README](README.en.md), then run `npm run ci:local`. Include your environment, results and any skipped tests in the PR. For documentation-only changes, list the links or steps you checked.
 
 You retain your copyright. No copyright assignment or separate CLA is required. Contributions follow the [terms of the material](LICENSING.md): normally Apache-2.0 for original code (including snippets) and CC BY 4.0 for original prose and instructional diagrams. Respect file-specific terms and apply each licence separately in mixed changes. Document the source, version, licence and changes for third-party material and preserve required notices. Do not submit code, firmware, ROMs, tools or assets you cannot redistribute publicly.
 

@@ -5,6 +5,27 @@ import { createServer } from 'node:http';
 import { launchBrowser } from './browser.mjs';
 
 const root = resolve('dist/site');
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const repo = 'https://github.com/XIAO-Q7/BoardEcho';
+const release = `${repo}/releases/tag/v${version}`;
+const downloads = `${repo}/releases/download/v${version}/`;
+const releaseLinks = new Set([
+  release,
+  `${repo}/issues/new/choose`,
+  `${downloads}SHA256SUMS`,
+  ...['Windows-x64.zip', 'Linux-x64.tar.gz', 'Linux-arm64.tar.gz', 'macOS-arm64.tar.gz', 'Web.zip',
+    'VSCode.vsix', 'Examples.zip', 'Part-SDK.zip', 'Tool-SDK.zip'].map(name => `${downloads}BoardEcho-v${version}-${name}`),
+]);
+for (const lang of ['zh', 'en']) {
+  const home = readFileSync(resolve(root, lang, 'index.html'), 'utf8');
+  const community = readFileSync(resolve(root, lang, 'community.html'), 'utf8');
+  const install = readFileSync(resolve(root, lang, 'install.html'), 'utf8');
+  assert.ok(home.includes('href="community.html#downloads"'), `Missing ${lang} home download link`);
+  assert.ok(home.includes(`href="${repo}"`), `Missing ${lang} source link`);
+  assert.ok(install.includes('href="community.html#downloads"'));
+  for (const link of releaseLinks) assert.ok(community.includes(`href="${link}"`), `Missing ${lang} ${link}`);
+  assert.doesNotMatch(home + community + install, /暂未公开发布|尚未公开发布|在线预览版|仓库目前为私有|currently private|not yet public|in browser preview|Preview & feedback/i);
+}
 assert.ok(existsSync(root + '/zh/index.html'), 'Missing Chinese website');
 const prefix = '/BoardEcho/';
 const files = new Set(
@@ -328,15 +349,7 @@ try {
       const links = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((e) => e.href));
       for (const url of links) {
         const u = new URL(url);
-        if (
-          file.endsWith('/community.html') &&
-          [
-            'https://github.com/XIAO-Q7/BoardEcho',
-            'https://github.com/XIAO-Q7/BoardEcho/releases',
-            'https://github.com/XIAO-Q7/BoardEcho/issues/new/choose',
-          ].includes(url)
-        )
-          continue;
+        if (url === repo || (file.endsWith('/community.html') && releaseLinks.has(url))) continue;
         assert.ok(url.startsWith(base), url);
         const path = u.pathname.slice(prefix.length) + (u.pathname.endsWith('/') ? 'index.html' : '');
         assert.ok(files.has(path), file + ' → ' + url);

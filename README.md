@@ -1,25 +1,44 @@
 # BoardEcho
 
-[English](README.en.md) · [在线工作台](https://boardecho.pages.dev/lab/) · [手册](https://boardecho.pages.dev/zh/start) · [板型、外设和测试记录](https://boardecho.pages.dev/zh/matrix) · [下载与反馈](https://boardecho.pages.dev/zh/community) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [在线体验](https://boardecho.pages.dev/lab/) · [下载 v0.0.1](https://boardecho.pages.dev/zh/community#downloads) · [GitHub Releases](https://github.com/XIAO-Q7/BoardEcho/releases/latest) · [使用手册](https://boardecho.pages.dev/zh/start) · [Apache-2.0](LICENSE)
 
 **Real Firmware. Virtual Hardware.** 真实固件，虚拟硬件。
 
-BoardEcho 在虚拟电路上运行给真实芯片编译的固件。你可以接一块屏幕、观察总线、保存操作步骤，把同一个问题交给同事复查。网页仿真在本地运行，不需要上传固件。当前是在线预览，源码仓与完整安装包尚未公开。
+BoardEcho 是一个开源的嵌入式仿真平台。板子还没到手，你也能在虚拟电路上运行给真实芯片编译的固件，接上传感器和屏幕，看看驱动读到了什么、又发出了什么。网页版在本机运行，无需注册，也不会把你打开的固件上传到服务器。
+
+[![BoardEcho 工作台：STM32F429ZI 读取倾斜的 MPU-9250，在 ST7789 彩屏上绘出地平线](docs/images/imu-zh.png)](https://boardecho.pages.dev/lab/?demo=f429-imu-tilt-display)
+
+**试试图中的[姿态仪](https://boardecho.pages.dev/lab/?demo=f429-imu-tilt-display)**：点「运行」，拖动 MPU-9250 卡片上的三维模型。STM32F429ZI 固件通过 I²C 读取传感器，再通过 SPI 把倾斜的地平线画到 ST7789 上。打开串口面板，还能看到固件读到的加速度和角速度。[查看示例源码和接线](examples/f429-imu-tilt-display/)
+
+## 可以用它做什么？
+
+| 想解决的问题 | 在工作台里试一试 |
+| --- | --- |
+| 屏幕没按预期刷新，数据发出去了吗？ | 运行 [U585 刷屏实验](https://boardecho.pages.dev/lab/?demo=u585-st7789-spi-dma)，按住 KEY，观察渐变图案变成棋盘格，再用[逻辑分析仪](https://boardecho.pages.dev/zh/signals)看 SPI 波形。 |
+| 两个输出把同一根线拉向相反的电平，会怎样？ | 运行 [F429 诊断实验](https://boardecho.pages.dev/lab/?demo=f429-diagnostics-lab)，拨动 SW1，在「诊断」里查看 PD4 的冲突。只在仿真中尝试。 |
+| 怎么让同事按同样的时序复现问题？ | 在 STM32 实验中暂停，点「导出实验工程」，勾选「包含输入记录」。把接线和操作保存为 `.tb.json`，用同版内核和同一份固件[重新运行](https://boardecho.pages.dev/zh/storage)。 |
+| 改完驱动，怎样再跑一遍测试？ | 用 [CLI](docs/automation.md) 跑输入和断言，或通过[本地 MCP 服务](docs/mcp.md)让自己选择的 AI 助手运行已授权的实验、读取结果。 |
+
+也可以玩一局[贪吃蛇](https://boardecho.pages.dev/lab/?demo=f429-snake)：用 1× 速度运行，保持「手柄」面板打开，等屏幕显示 **READY** 后按空格开始，用方向键转弯。[游戏逻辑](examples/f429-snake/main.c)运行在虚拟 STM32 上，手柄只负责发送操作和显示画面。
 
 ## 从按键开始
 
-打开[第一个实验](https://boardecho.pages.dev/lab/?demo=f429-button-led-uart)，点“运行并采集”，按住 B 再松开。暂停后看两条线：PC13 是输入，固件读到它后才会改变 PB0。换成[空循环](https://boardecho.pages.dev/lab/?demo=f429-noop)，输入照常变化，灯却不亮。
+打开[按键点灯实验](https://boardecho.pages.dev/lab/?demo=f429-button-led-uart)，点「运行并采集」，按住键盘上的 **B** 再松开。暂停后看两条线：PC13 是输入，固件读到它后才会改变 PB0。换成[空循环](https://boardecho.pages.dev/lab/?demo=f429-noop)，输入照常变化，PB0 却保持悬空，灯也不会亮。
+
+## 下载与运行
+
+[v0.0.1 正式版](https://github.com/XIAO-Q7/BoardEcho/releases/tag/v0.0.1) 提供四个平台的便携包、独立 Web 包、VS Code 扩展、SDK 和示例。[按系统选包](https://boardecho.pages.dev/zh/community#downloads) · [安装与自行部署](https://boardecho.pages.dev/zh/install) · [更新日志](CHANGELOG.md)
 
 | 入口 | 用途 |
 | --- | --- |
 | 网页 / Web.zip | 浏览器 WASM；自行部署时用 HTTPS 或 localhost，不能直接双击 HTML |
-| 便携包 | Windows x64 运行 `BoardEcho.cmd`，Linux x64/ARM64 和 Apple 芯片 Mac 运行 `./BoardEcho`，再打开终端显示的本机地址。自带 Node、原生引擎、CLI 和 MCP |
+| 便携包 | Windows x64 运行 `BoardEcho.cmd`，Linux x64/ARM64 和 Apple 芯片 Mac 运行 `./BoardEcho`，再打开终端显示的本机地址。已含网页界面、Node.js、原生引擎、WASM、CLI 和 MCP，无需另下 Web 包 |
 | VSIX | 在可信工程里安装本地扩展，打开 BoardEcho 工作台，使用 WASM |
 | [器件 SDK](https://boardecho.pages.dev/zh/parts) / [工具 SDK](https://boardecho.pages.dev/zh/tools) | 编译数字器件或编写工作台面板。JS 插件可访问当前页面，只加载可信代码 |
 
-先核对板型和启动方式。F429ZI、U585CI 可加载 ELF、HEX 或指定地址的 BIN；ESP32-S3 内置示例从 RAM 启动，不附带 ROM。仿真不代替真实电气、功耗和精确时序测试。
+**支持范围**：v0.0.1 提供单板仿真，内置 13 个示例。STM32F429ZI、STM32U585CI 可加载 ELF、HEX 或指定地址的 BIN。ESP32-S3 内置示例从 RAM 启动；如需从 Flash 启动，须自备匹配的 ROM 和完整 Flash 镜像。加载自己的固件前，先查[板型、外设和测试记录](https://boardecho.pages.dev/zh/matrix)。仿真不能代替实板电气、功耗和精确时序测试。
 
-反馈请到 **QQ 群 1139768563**，或使用 [Issue 表单](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose)（需仓库访问权限）。请附版本、板型、接线、最短重现步骤和期望结果，勿上传私有固件、密钥、Flash 或本机服务地址。详见[反馈与贡献](CONTRIBUTING.md)。
+**反馈**：登录 GitHub 后可[报告问题或提建议](https://github.com/XIAO-Q7/BoardEcho/issues/new/choose)，也欢迎加入 **QQ 群 1139768563**。请附版本、板型、接线、最短复现步骤及预期与实际结果。分享实验前检查是否包含私有固件或 Flash 数据，不要公开密钥或本机服务地址。[反馈与贡献](CONTRIBUTING.md)
 
 ## 从源码启动
 
@@ -32,7 +51,7 @@ npm run bootstrap
 npm run dev
 ```
 
-在终端给出的本地地址打开 **First lab**，运行后按住 B1 或键盘 B，松开。观察 PC13 输入和 PB0 输出，以及 LD1 的变化。切换 **Try no-op**，相同操作应只留下输入。静态构建在 `packages/web-app/dist`，通过 HTTP 提供，无需在线仿真服务。
+在终端给出的本地地址打开「第一课」（First lab），运行后按住 B1 或键盘 B，再松开。观察 PC13 输入和 PB0 输出，以及 LD1 的变化。点「换成空循环」（Try no-op），相同操作应只留下输入。静态构建在 `packages/web-app/dist`，通过 HTTP 提供，无需在线仿真服务。
 
 `bootstrap` 依次校验并准备固定版本的第三方源码、编译 WASI、从源码生成演示和器件资源、构建前端。修改 Rust 后执行 `npm run kernel`；修改示例固件或器件后执行 `npm run assets`。生成物不纳入版本控制。ESP32-S3 RAM 示例与带 ROM 的完整启动不是同一条件。
 
