@@ -7,6 +7,9 @@ pub mod connections;
 mod dma_f4;
 pub mod esp32s3;
 mod functions;
+mod h563;
+#[cfg(test)]
+mod h563_tests;
 mod serial;
 mod storage;
 pub mod system;
@@ -169,14 +172,25 @@ pub struct Instance {
 #[derive(Clone, Debug)]
 pub enum ModelConfig {
     Eth(crate::ip::eth_f4::PhyMode),
+    EthQos,
+    OctoSpi {
+        delay_base: u64,
+    },
+    Cordic,
+    Fmac,
+    H5Control(crate::ip::h5_control::Kind),
     FdCan,
     BxCan {
         master: bool,
     },
+    UsbDrd,
     OtgFs,
     OtgFsU5,
     AesU5,
     HashU5,
+    FlashH5 {
+        flash_base: u32,
+    },
     FlashU5 {
         flash_base: u32,
     },
@@ -191,6 +205,7 @@ pub enum ModelConfig {
     UsartV2,
     Lpuart,
     RtcU5,
+    RtcH5,
     Tamp,
     Lptim,
     I2c,
@@ -199,6 +214,9 @@ pub enum ModelConfig {
         fifo_bytes: usize,
     },
     SpiV1,
+    IwdgSync {
+        lsi_hz: f64,
+    },
     Iwdg {
         v1: bool,
         lsi_hz: f64,
@@ -226,6 +244,7 @@ pub enum ModelConfig {
     AdcF4 {
         index: u8,
     },
+    AdcCommon,
     AdcF4Common,
     Adc(crate::ip::adc::AdcParams),
     Timer(TimerParams),
@@ -237,13 +256,17 @@ pub enum ModelConfig {
 }
 impl ModelConfig {
     pub fn region_size(&self) -> u64 {
-        if matches!(self, Self::Eth(_)) {
+        if matches!(self, Self::Eth(_) | Self::EthQos) {
             0x1400
-        } else if matches!(self, Self::FdCan | Self::Dma2d) {
+        } else if matches!(self, Self::UsbDrd | Self::FdCan | Self::Dma2d) {
             0xc00
         } else if matches!(self, Self::OtgFs | Self::OtgFsU5) {
             0x40000
-        } else if matches!(self, Self::AdcF4 { .. } | Self::AdcF4Common) {
+        } else if matches!(
+            self,
+            Self::AdcF4 { .. } | Self::AdcF4Common | Self::AdcCommon
+        ) || matches!(self,Self::Adc(p) if p.sar!=crate::ip::adc::Sar::Wide)
+        {
             0x100
         } else if let Self::System(params) = self {
             u64::from(params.size)
@@ -256,6 +279,8 @@ impl ModelConfig {
 }
 #[derive(Clone, Debug, Default)]
 pub struct DigitalConfig {
+    /// Bonded GPIOs by port. Missing entries retain the full sixteen pads.
+    pub bonded: BTreeMap<u8, u16>,
     pub gpio_afr: BTreeMap<String, [u32; 2]>,
     pub eth_af: Vec<EthAfBinding>,
     pub i2c_af: Vec<I2cAfBinding>,
@@ -387,24 +412,40 @@ impl ChipConfig {
             }
             let id = ComponentId(i);
             let model = match instance.model {
+                ModelConfig::EthQos => Component::Eth(Box::new(crate::ip::eth_f4::Eth::qos())),
+                ModelConfig::OctoSpi { .. } => Component::OctoSpi(Box::default()),
                 ModelConfig::Eth(mode) => {
                     Component::Eth(Box::new(crate::ip::eth_f4::Eth::new(mode)))
                 }
                 ModelConfig::BxCan { master } => {
                     Component::BxCan(Box::new(crate::ip::bxcan::BxCan::new(master)))
                 }
-                ModelConfig::FdCan => Component::FdCan(Box::default()),
+                ModelConfig::Cordic => Component::Cordic(Default::default()),
+                ModelConfig::Fmac => Component::Fmac(Box::default()),
+                ModelConfig::H5Control(kind) => {
+                    Component::H5Control(Box::new(crate::ip::h5_control::Control::new(kind)))
+                }
+                ModelConfig::FdCan => {
+                    let mut can = crate::ip::fdcan::FdCan::default();
+                    can.require_ack = self.connections.fdcan_ram.contains_key(&instance.name);
+                    Component::FdCan(Box::new(can))
+                }
                 ModelConfig::AesU5 => Component::AesU5(Box::default()),
                 ModelConfig::HashU5 => Component::HashU5(Box::default()),
                 ModelConfig::OtgFsU5 => {
                     Component::OtgFs(Box::new(crate::ip::otgfs_f4::OtgFs::new_u5()))
                 }
+                ModelConfig::UsbDrd => Component::UsbDrd(Box::default()),
                 ModelConfig::OtgFs => Component::OtgFs(Box::default()),
-                ModelConfig::FlashF4 { flash_base } | ModelConfig::FlashU5 { flash_base } => {
+                ModelConfig::FlashF4 { flash_base }
+                | ModelConfig::FlashU5 { flash_base }
+                | ModelConfig::FlashH5 { flash_base } => {
                     if u64::from(flash_base) + 0x200000 > 1u64 << 32 {
                         return Err(ConfigError::new(&path, "Flash range exceeds address space"));
                     }
-                    if matches!(instance.model, ModelConfig::FlashU5 { .. }) {
+                    if matches!(instance.model, ModelConfig::FlashH5 { .. }) {
+                        Component::FlashH5(Box::new(crate::ip::flash_h5::FlashH5::new(flash_base)))
+                    } else if matches!(instance.model, ModelConfig::FlashU5 { .. }) {
                         Component::FlashU5(Box::new(crate::ip::flash_u5::FlashU5::new(flash_base)))
                     } else {
                         Component::FlashF4(Box::new(crate::ip::flash_f4::FlashF4::new(flash_base)))
@@ -431,13 +472,27 @@ impl ChipConfig {
                 }
                 ModelConfig::Rng(params) => Component::Rng(crate::ip::rng::Rng::new(params)),
                 ModelConfig::RtcU5 => Component::RtcU5(Box::default()),
+                ModelConfig::RtcH5 => Component::RtcU5(Box::new(
+                    crate::ip::rtc_u5::RtcU5::with_independent_alarm_wakeup(),
+                )),
                 ModelConfig::Tamp => Component::Tamp(Box::default()),
                 ModelConfig::Lptim => Component::Lptim(Box::default()),
-                ModelConfig::Lpuart => {
-                    Component::UsartV2(Box::new(crate::ip::usart_v2::Usart::new_lpuart()))
-                }
-                ModelConfig::UsartV2 => {
-                    Component::UsartV2(Box::new(crate::ip::usart_v2::Usart::new()))
+                ModelConfig::UsartV2 | ModelConfig::Lpuart => {
+                    use crate::ip::usart_v2::Usart;
+                    let mut u = if matches!(instance.model, ModelConfig::Lpuart) {
+                        Usart::new_lpuart()
+                    } else {
+                        Usart::new()
+                    };
+                    if self
+                        .digital
+                        .af
+                        .iter()
+                        .any(|b| b.peripheral == instance.name)
+                    {
+                        u.attach_pins();
+                    }
+                    Component::UsartV2(Box::new(u))
                 }
                 ModelConfig::I2cV1 => Component::I2cV1(Box::default()),
                 ModelConfig::I2c => {
@@ -457,6 +512,12 @@ impl ChipConfig {
                     let mut s = crate::ip::spi_v1::Spi::new();
                     s.set_clock(true, 1);
                     Component::SpiV1(s)
+                }
+                ModelConfig::IwdgSync { lsi_hz } => {
+                    if !lsi_hz.is_finite() || lsi_hz <= 0.0 {
+                        return Err(ConfigError::new(&path, "invalid LSI frequency"));
+                    }
+                    Component::Iwdg(Box::new(crate::ip::iwdg::Iwdg::synchronized(lsi_hz)))
                 }
                 ModelConfig::Iwdg { v1, lsi_hz } => {
                     if !lsi_hz.is_finite() || lsi_hz <= 0.0 {
@@ -502,6 +563,7 @@ impl ChipConfig {
                     }
                     Component::AdcF4(Box::new(crate::ip::adc_f4::AdcF4::new(index)))
                 }
+                ModelConfig::AdcCommon => Component::AdcCommon(Default::default()),
                 ModelConfig::AdcF4Common => Component::AdcF4Common(Default::default()),
                 ModelConfig::Adc(p) => {
                     if ![p.vdda, p.vrefint, p.vbat, p.vsense]
@@ -524,7 +586,11 @@ impl ChipConfig {
                             "bits must be 16/32, clock divider nonzero, rep_bits 0..=16",
                         ));
                     }
-                    Component::Timer(Box::new(Timer::new(p)))
+                    let mut timer = Timer::new(p);
+                    if p.channels == 0 && !p.updown {
+                        timer.ug_ticks = self.connections.basic_uif_ticks;
+                    }
+                    Component::Timer(Box::new(timer))
                 }
                 ModelConfig::Gpio(p) => {
                     if p.port >= 16 {
@@ -589,6 +655,24 @@ impl ChipConfig {
                     ));
                 }
             }
+            if let Component::Gpdma(d) = &model {
+                for channel in 0..d.channels() {
+                    ports.push((
+                        format!("tc{channel}"),
+                        Port::DmaComplete(channel),
+                        Signal::Pulse,
+                        Direction::Output,
+                    ));
+                }
+                for n in 0..64 {
+                    ports.push((
+                        format!("trig{n}"),
+                        Port::TriggerInput(n),
+                        Signal::Pulse,
+                        Direction::Input,
+                    ));
+                }
+            }
             for port in 0..model.irq_ports() {
                 let name = if matches!(
                     model,
@@ -624,7 +708,27 @@ impl ChipConfig {
                 base: instance.base,
                 size: self.window(instance),
                 component: id,
+                device_offset: 0,
             });
+            if let ModelConfig::OctoSpi { delay_base } = instance.model {
+                regions.push(Region {
+                    base: delay_base,
+                    size: 8,
+                    component: id,
+                    device_offset: 0x400,
+                });
+            }
+            if let Some(&base) = self.connections.fdcan_ram.get(&instance.name) {
+                if !matches!(model, Component::FdCan(_)) || self.window(instance) > 0x400 {
+                    return Err(ConfigError::new(&path, "invalid split CAN aperture"));
+                }
+                regions.push(Region {
+                    base,
+                    size: 0x350,
+                    component: id,
+                    device_offset: 0x800,
+                });
+            }
             if matches!(model, Component::Adc(_)) {
                 for p in 0..64 {
                     endpoints.insert(
@@ -634,6 +738,19 @@ impl ChipConfig {
                             if p < 32 { "ext" } else { "jext" },
                             sel = p % 32
                         ),
+                        Endpoint {
+                            component: Some(id),
+                            port: Port::TimerInput(p),
+                            signal: Signal::Pulse,
+                            direction: Direction::Input,
+                        },
+                    );
+                }
+            }
+            if matches!(instance.model, ModelConfig::Dac { v1: false, .. }) {
+                for p in 1..16 {
+                    endpoints.insert(
+                        format!("{}.ext{p}", instance.name),
                         Endpoint {
                             component: Some(id),
                             port: Port::TimerInput(p),
@@ -730,6 +847,12 @@ impl ChipConfig {
                     );
                     if let Component::Timer(timer) = &mut components[to.component.unwrap().0] {
                         timer.connect_itr(t.pulse_input().unwrap());
+                    }
+                    if let Component::Gpdma(d) = &mut components[to.component.unwrap().0] {
+                        d.connect_trigger(t.pulse_input().unwrap());
+                    }
+                    if let Component::Dac(d) = &mut components[to.component.unwrap().0] {
+                        d.connect_trigger(t.pulse_input().unwrap());
                     }
                     if let Component::Adc(adc) = &mut components[to.component.unwrap().0] {
                         adc.connect_trigger(t.pulse_input().unwrap());

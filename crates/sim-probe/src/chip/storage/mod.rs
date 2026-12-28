@@ -14,6 +14,7 @@ struct Window {
 pub(super) fn connect(c: &mut ChipConfig, target: Target) {
     let windows = match target {
         Target::Stm32f429zi => tables::F4,
+        Target::Stm32h563zi => return,
         Target::Stm32u585ci => tables::U5,
     };
     for w in windows {

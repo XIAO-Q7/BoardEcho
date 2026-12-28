@@ -5,6 +5,7 @@ mod cortex_m;
 pub mod mpu;
 
 mod system;
+pub(crate) use system::CoreFeatures;
 
 pub mod xtensa;
 #[cfg(test)]

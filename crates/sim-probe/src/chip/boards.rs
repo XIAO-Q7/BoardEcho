@@ -69,6 +69,55 @@ impl Target {
                 );
                 net("gpioc.13", "b1.OUT", Pull::Down);
             }
+            Self::Stm32h563zi => {
+                part(
+                    "phy",
+                    PartModel::Lan8742a {
+                        address: 0,
+                        link_up: true,
+                    },
+                );
+                for (pin, port) in [
+                    ("gpioc.1", "MDC"),
+                    ("gpioa.2", "MDIO"),
+                    ("gpioa.1", "REF_CLK"),
+                    ("gpioa.7", "CRS_DV"),
+                    ("gpioc.4", "RXD0"),
+                    ("gpioc.5", "RXD1"),
+                    ("gpiog.11", "TX_EN"),
+                    ("gpiog.13", "TXD0"),
+                    ("gpiob.15", "TXD1"),
+                ] {
+                    net(
+                        pin,
+                        &format!("phy.{port}"),
+                        if port == "MDIO" { Pull::Up } else { Pull::None },
+                    );
+                }
+
+                for (name, pin, color) in [
+                    ("ld1", "gpiob.0", "green"),
+                    ("ld2", "gpiof.4", "yellow"),
+                    ("ld3", "gpiog.4", "red"),
+                ] {
+                    part(
+                        name,
+                        PartModel::Led {
+                            active_high: true,
+                            color: color.into(),
+                        },
+                    );
+                    net(pin, &format!("{name}.IN"), Pull::None);
+                }
+                part(
+                    "b1",
+                    PartModel::Button {
+                        active_high: true,
+                        bounce_ns: 0,
+                    },
+                );
+                net("gpioc.13", "b1.OUT", Pull::Down);
+            }
             Self::Stm32u585ci => {
                 part(
                     "led",

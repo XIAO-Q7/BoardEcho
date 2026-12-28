@@ -6,31 +6,47 @@ use crate::chip::{
 use crate::ip::sysblock::SysKind;
 pub fn model_kind(m: &M) -> &'static str {
     match m {
-        M::Eth(_) => "eth",
+        M::Eth(_) | M::EthQos => "eth",
+        M::OctoSpi { .. } => "octospi",
+        M::H5Control(k) => {
+            use crate::ip::h5_control::Kind::*;
+            match k {
+                Sbs => "sbs",
+                Dts => "dts",
+                Crs => "crs",
+                Vref => "vrefbuf",
+                Dcache => "dcache",
+                Ramcfg => "ramcfg",
+            }
+        }
         M::FdCan | M::BxCan { .. } => "can",
+        M::UsbDrd => "usb_drd_fs",
         M::OtgFs | M::OtgFsU5 => "otg_fs",
         M::AesU5 => "aes",
         M::HashU5 => "hash",
-        M::FlashU5 { .. } | M::FlashF4 { .. } => "flash",
+        M::FlashH5 { .. } | M::FlashU5 { .. } | M::FlashF4 { .. } => "flash",
         M::System(p) => match p.kind {
-            SysKind::DbgmcuF4 | SysKind::DbgmcuU5 => "dbgmcu",
+            SysKind::DbgmcuH5 | SysKind::DbgmcuF4 | SysKind::DbgmcuU5 => "dbgmcu",
             SysKind::SyscfgU5 => "syscfg",
             SysKind::Registers => "registers",
             SysKind::Icache => "icache",
+            SysKind::PwrH5 => "pwr",
             SysKind::Dcache => "dcache",
             SysKind::Ramcfg => "ramcfg",
             SysKind::Vrefbuf => "vrefbuf",
         },
         M::Crc { .. } => "crc",
         M::Rng(_) => "rng",
+        M::Cordic => "cordic",
+        M::Fmac => "fmac",
         M::UsartV2 | M::Usart(_) => "usart",
         M::Lpuart => "lpuart",
-        M::RtcU5 | M::Rtc => "rtc",
+        M::RtcU5 | M::RtcH5 | M::Rtc => "rtc",
         M::Tamp => "tamp",
         M::Lptim => "lptim",
         M::I2c | M::I2cV1 => "i2c",
         M::SpiV2 { .. } | M::SpiV1 => "spi",
-        M::Iwdg { .. } => "iwdg",
+        M::Iwdg { .. } | M::IwdgSync { .. } => "iwdg",
         M::Wwdg { .. } => "wwdg",
         M::Dac { .. } => "dac",
         M::Pwr { .. } => "pwr",
@@ -38,7 +54,7 @@ pub fn model_kind(m: &M) -> &'static str {
         M::DmaF4 | M::Gpdma { .. } => "dma",
         M::Rcc(_) => "rcc",
         M::AdcF4 { .. } | M::Adc(_) => "adc",
-        M::AdcF4Common => "adc_common",
+        M::AdcCommon | M::AdcF4Common => "adc_common",
         M::Timer(_) => "tim",
         M::Gpio(_) => "gpio",
         M::Exti(_) | M::ExtiV2 => "exti",
@@ -127,7 +143,7 @@ pub(super) fn install(templates: &[Instance], chip: &mut ChipConfig, mut m: Map)
                 *otrim = [number(&a[0], "otrim")?, number(&a[1], "otrim")?];
             }
         }
-        M::Iwdg { lsi_hz, .. } => {
+        M::Iwdg { lsi_hz, .. } | M::IwdgSync { lsi_hz } => {
             if let Some(v) = m.remove("lsi_hz") {
                 *lsi_hz = f64::from(number::<u32>(&v, "lsi_hz")?)
             }

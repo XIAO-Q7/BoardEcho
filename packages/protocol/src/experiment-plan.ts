@@ -53,7 +53,7 @@ export function validateExperiment(plan: ExperimentPlan, bytes: Uint8Array, slic
     );
   const s3 = plan.target === 'esp32s3';
   requireField(
-    plan.version === 1 && ['stm32f429zi', 'stm32u585ci', 'esp32s3'].includes(plan.target),
+    plan.version === 1 && ['stm32f429zi', 'stm32u585ci', 'stm32h563zi', 'esp32s3'].includes(plan.target),
     'version or target',
   );
   requireField(

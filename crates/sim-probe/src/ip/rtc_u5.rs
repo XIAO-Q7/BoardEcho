@@ -6,6 +6,7 @@ use crate::ip::access;
 #[derive(Clone, Debug)]
 pub struct RtcU5 {
     calendar: Rtc,
+    independent_alarm_wakeup: bool,
     // Last asynchronous prescaler tick tested by the two comparators.
     alarm_tick: u64,
     underflow: bool,
@@ -16,6 +17,7 @@ pub struct RtcU5 {
 impl Default for RtcU5 {
     fn default() -> Self {
         Self {
+            independent_alarm_wakeup: false,
             calendar: Rtc {
                 dbp: false,
                 rtc3_mode: Some(0),
@@ -30,6 +32,12 @@ impl Default for RtcU5 {
     }
 }
 impl RtcU5 {
+    pub(crate) fn with_independent_alarm_wakeup() -> Self {
+        Self {
+            independent_alarm_wakeup: true,
+            ..Self::default()
+        }
+    }
     fn mode(&self) -> u32 {
         self.calendar.rtc3_mode.unwrap_or(0)
     }
@@ -220,11 +228,29 @@ impl MmioDevice for RtcU5 {
                 }
             }
             0x1c | 0x20 if r.wpr == 2 => self.security[((o - 0x1c) / 4) as usize] = v,
+            // Rev X: DBP still applies. WPR protects calendar configuration,
+            // not these six control bits. Keep WUCKSEL and the rest unchanged.
+            0x18 if self.independent_alarm_wakeup && r.wpr != 2 => {
+                let mask = ALRAE | ALRBE | WUTE | ALRAIE | ALRBIE | WUTIE;
+                let lane = access::payload(u32::MAX, o, a.width);
+                if (r.cr ^ v) & lane & !mask != 0 {
+                    r.limitation = Some(AccessLimitation::WriteProtected);
+                }
+                r.write_cr((r.cr & !(mask & lane)) | (v & mask), c, t);
+            }
+            0x14 if self.independent_alarm_wakeup => {
+                if r.cr & WUTE == 0 && r.wutwf.val {
+                    r.wutr = v & 0xffff;
+                } else {
+                    r.limitation = Some(AccessLimitation::WriteProtected);
+                }
+            }
             // RTC3 permits writes to each alarm as soon as its enable is clear.
             0x40 | 0x44 | 0x48 | 0x4c | 0x70 | 0x74 => {
                 let reg = o & !3;
                 let b = matches!(reg, 0x48 | 0x4c | 0x74);
-                if r.wpr != 2 || r.cr & (ALRAE << u32::from(b)) != 0 {
+                let independent = self.independent_alarm_wakeup;
+                if (!independent && r.wpr != 2) || r.cr & (ALRAE << u32::from(b)) != 0 {
                     r.limitation = Some(AccessLimitation::WriteProtected);
                 } else {
                     let mask = if r.rtc3_mode.is_some_and(|m| m & 0x300 != 0) {
@@ -235,9 +261,23 @@ impl MmioDevice for RtcU5 {
                     match reg {
                         0x40 => r.alrmar = v,
                         0x48 => r.alrmbr = v,
-                        0x44 => r.alrmassr = v & mask,
-                        0x4c => r.alrmbssr = v & mask,
-                        _ => self.binary_alarm[usize::from(b)] = v,
+                        _ => {
+                            // H5 exposes the low comparator bits in both views.
+                            // Writing ALRxBINR must not clear the MASKSS field.
+                            let ss = if b { &mut r.alrmbssr } else { &mut r.alrmassr };
+                            let binary = &mut self.binary_alarm[usize::from(b)];
+                            if reg < 0x70 {
+                                *ss = v & mask;
+                                if independent {
+                                    *binary = (*binary & !0x7fff) | (v & 0x7fff);
+                                }
+                            } else {
+                                *binary = v;
+                                if independent {
+                                    *ss = (*ss & !0x7fff) | (v & 0x7fff);
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -46,7 +46,7 @@
         point.state !== 'Paused' ||
         !draft.source ||
         !draft.active ||
-        !['stm32f429zi', 'stm32u585ci'].includes(draft.circuit.target) ||
+        !['stm32f429zi', 'stm32u585ci', 'stm32h563zi'].includes(draft.circuit.target) ||
         'boot_mode' in draft.active ||
         draft.active.format === 'bin'
       )

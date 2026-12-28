@@ -11,10 +11,14 @@ use crate::component::*;
 pub enum Component {
     AesU5(Box<super::aes_u5::AesU5>),
     HashU5(Box<super::hash_u5::HashU5>),
+    H5Control(Box<super::h5_control::Control>),
     FdCan(Box<super::fdcan::FdCan>),
     BxCan(Box<super::bxcan::BxCan>),
     Eth(Box<super::eth_f4::Eth>),
+    OctoSpi(Box<super::octospi::OctoSpi>),
+    UsbDrd(Box<super::usb_drd::UsbDrd>),
     OtgFs(Box<super::otgfs_f4::OtgFs>),
+    FlashH5(Box<super::flash_h5::FlashH5>),
     FlashU5(Box<super::flash_u5::FlashU5>),
     Lptim(Box<super::lptim::Lptim>),
     Tamp(Box<super::tamp::Tamp>),
@@ -23,6 +27,8 @@ pub enum Component {
     System(super::sysblock::SysBlock),
     Crc(super::crc::Crc),
     Rng(super::rng::Rng),
+    Cordic(super::cordic::Cordic),
+    Fmac(Box<super::fmac::Fmac>),
     UsartV2(Box<super::usart_v2::Usart>),
     I2cV1(Box<super::i2c_v1::I2cV1>),
     I2c(Box<super::i2c::I2c>),
@@ -38,6 +44,7 @@ pub enum Component {
     Gpdma(Box<super::gpdma::Gpdma>),
     Rcc(Box<super::rcc::Rcc>),
     AdcF4(Box<super::adc_f4::AdcF4>),
+    AdcCommon(super::adc::Common),
     AdcF4Common(super::adc_f4::AdcF4Common),
     Adc(Box<super::adc::Adc>),
     Timer(Box<Timer>),
@@ -51,10 +58,14 @@ macro_rules! dispatch {
         match $self {
             Component::AesU5($model) => $body,
             Component::HashU5($model) => $body,
+            Component::H5Control($model) => $body,
             Component::FdCan($model) => $body,
             Component::BxCan($model) => $body,
             Component::Eth($model) => $body,
+            Component::OctoSpi($model) => $body,
+            Component::UsbDrd($model) => $body,
             Component::OtgFs($model) => $body,
+            Component::FlashH5($model) => $body,
             Component::FlashU5($model) => $body,
             Component::Lptim($model) => $body,
             Component::Tamp($model) => $body,
@@ -63,6 +74,8 @@ macro_rules! dispatch {
             Component::System($model) => $body,
             Component::Crc($model) => $body,
             Component::Rng($model) => $body,
+            Component::Cordic($model) => $body,
+            Component::Fmac($model) => $body,
             Component::UsartV2($model) => $body,
             Component::I2c($model) => $body,
             Component::I2cV1($model) => $body,
@@ -78,6 +91,7 @@ macro_rules! dispatch {
             Component::Gpdma($model) => $body,
             Component::Rcc($model) => $body,
             Component::AdcF4($model) => $body,
+            Component::AdcCommon($model) => $body,
             Component::AdcF4Common($model) => $body,
             Component::Adc($model) => $body,
             Component::Timer($model) => $body,
@@ -122,10 +136,17 @@ impl Timed for Component {
     fn next_deadline(&self) -> Option<u64> {
         match self {
             Self::BxCan(m) => m.next_deadline(),
+            Self::H5Control(c) => c.next_deadline(),
             Self::FdCan(m) => m.next_deadline(),
             Self::Dma2d(m) => m.next_deadline(),
             Self::Eth(m) => m.next_deadline(),
+            Self::FlashH5(m) => m.next_deadline(),
             Self::FlashU5(m) => m.next_deadline(),
+            Self::OctoSpi(m) => m.next_deadline(),
+            Self::UsbDrd(m) => m.next_deadline(),
+            Self::Rng(m) => m.next_deadline(),
+            Self::Cordic(m) => m.next_deadline(),
+            Self::Fmac(m) => m.next_deadline(),
             Self::Lptim(m) => m.next_deadline(),
             Self::RtcU5(m) => m.next_deadline(),
             Self::FlashF4(m) => m.next_deadline(),
@@ -138,6 +159,7 @@ impl Timed for Component {
             Self::Adc(a) => a.next_deadline(),
             Self::AdcF4(a) => a.next_deadline(),
             Self::Dac(d) => d.next_deadline(),
+            Self::System(s) => s.next_deadline(),
             Self::Rcc(r) => r.next_deadline(),
             Self::Iwdg(w) => w.next_deadline(),
             Self::Wwdg(w) => w.next_deadline(),
@@ -149,10 +171,17 @@ impl Timed for Component {
     fn on_deadline(&mut self) -> Effects {
         match self {
             Self::BxCan(m) => m.on_deadline(),
+            Self::H5Control(c) => c.on_deadline(),
             Self::FdCan(m) => m.on_deadline(),
             Self::Dma2d(m) => m.on_deadline(),
             Self::Eth(m) => m.on_deadline(),
+            Self::FlashH5(m) => m.on_deadline(),
             Self::FlashU5(m) => m.on_deadline(),
+            Self::OctoSpi(m) => m.on_deadline(),
+            Self::UsbDrd(m) => m.on_deadline(),
+            Self::Rng(m) => m.on_deadline(),
+            Self::Cordic(m) => m.on_deadline(),
+            Self::Fmac(m) => m.on_deadline(),
             Self::Lptim(m) => m.on_deadline(),
             Self::RtcU5(m) => m.on_deadline(),
             Self::FlashF4(m) => m.on_deadline(),
@@ -165,6 +194,7 @@ impl Timed for Component {
             Self::Adc(a) => a.on_deadline(),
             Self::AdcF4(a) => a.on_deadline(),
             Self::Dac(d) => d.on_deadline(),
+            Self::System(s) => s.on_deadline(),
             Self::Rcc(r) => r.on_deadline(),
             Self::Iwdg(w) => w.on_deadline(),
             Self::Wwdg(w) => w.on_deadline(),
@@ -202,16 +232,19 @@ impl Component {
     }
     pub(crate) fn irq_ports(&self) -> u8 {
         match self {
+            Self::Rcc(r) => u8::from(r.params.layout == super::rcc::Layout::H5),
+            Self::H5Control(c) => u8::from(c.has_irq()),
             Self::FdCan(_) => 2,
             Self::BxCan(m) => m.irq_ports(),
-            Self::Eth(_) | Self::Dma2d(_) => 1,
-            Self::OtgFs(_) | Self::AesU5(_) | Self::HashU5(_) => 1,
+            Self::Eth(_) | Self::Dma2d(_) | Self::OctoSpi(_) => 1,
+            Self::UsbDrd(_) | Self::OtgFs(_) | Self::AesU5(_) | Self::HashU5(_) => 1,
             Self::FlashF4(_)
+            | Self::FlashH5(_)
             | Self::FlashU5(_)
             | Self::Lptim(_)
             | Self::Tamp(_)
             | Self::RtcU5(_) => 1,
-            Self::Rng(_) => 1,
+            Self::Rng(_) | Self::Cordic(_) | Self::Fmac(_) => 1,
             Self::UsartV2(_) => 1,
             Self::I2c(_) | Self::I2cV1(_) => 2,
             Self::SpiV1(_) => 1,
@@ -231,18 +264,25 @@ impl Component {
     }
     pub(crate) fn irq_level(&self, port: u8) -> bool {
         match self {
+            Self::OctoSpi(m) => m.irq_level(),
+            Self::UsbDrd(u) => u.irq_level(),
+            Self::Rcc(r) => r.ready_irq(),
             Self::BxCan(m) => m.irq_port(port),
+            Self::H5Control(c) => c.irq_level(),
             Self::FdCan(m) => m.irq_port(port),
             Self::Eth(m) => m.irq_level(),
             Self::AesU5(m) => m.irq_level(),
             Self::HashU5(m) => m.irq_level(),
             Self::OtgFs(m) => m.irq_level(),
+            Self::FlashH5(m) => m.irq_level(),
             Self::FlashU5(m) => m.irq_level(),
             Self::Lptim(m) => m.irq_level(),
             Self::Tamp(m) => m.irq_level(),
             Self::RtcU5(m) => m.irq_level(),
             Self::FlashF4(m) => m.irq_level(),
             Self::Rng(m) => m.irq_level(),
+            Self::Cordic(m) => m.irq_level(),
+            Self::Fmac(m) => m.irq_level(),
             Self::UsartV2(m) => m.irq_level(),
             Self::I2cV1(m) => m.irq(port),
             Self::I2c(m) => {
@@ -269,9 +309,17 @@ impl Component {
             _ => false,
         }
     }
-    pub(crate) fn trigger(&mut self, port: u8, position: u64) -> Effects {
+    pub(crate) fn trigger(&mut self, port: u8, position: u64, rising: Option<bool>) -> Effects {
         match self {
             Self::Timer(t) => t.itr(port, position),
+            Self::Gpdma(d) => {
+                d.trigger_edge(port, rising);
+                Effects::default()
+            }
+            Self::Dac(d) => {
+                d.trigger(port, position);
+                Effects::default()
+            }
             Self::Adc(a) => {
                 a.trigger(port, position);
                 Effects::default()
@@ -293,13 +341,6 @@ impl Component {
         match self {
             Self::SpiV1(s) => s.dma_request_due(port),
             Self::SpiV2(s) => s.dma_request_due(port),
-            _ => None,
-        }
-    }
-    pub(crate) fn spi_dma_pace(&self, port: u8) -> Option<(u32, u64)> {
-        match self {
-            Self::SpiV1(s) => s.dma_pace(port),
-            Self::SpiV2(s) => s.dma_pace(port),
             _ => None,
         }
     }

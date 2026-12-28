@@ -2,6 +2,8 @@
 //! at a time; line completion and final OWN writeback are separate transitions.
 //! Algorithms/register rules: legacy ip/eth_f4.rs at
 //! 4981cbc20f16e58e5753b6049dd592da37f1f3dc. Not cycle-accurate RMII electricity.
+#[path = "eth_qos.rs"]
+mod qos;
 pub use super::eth_smi::EthSignal;
 use super::eth_smi::Smi;
 use super::{
@@ -15,6 +17,7 @@ use crate::{
     fabric::frame::{EthernetFault, EthernetFrame, EthernetPacket, LinkSpeed, PhyLine},
     parts::lan8742a::Regs,
 };
+use qos::Qos;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EthWarning {
@@ -132,6 +135,7 @@ struct TxBusy {
 }
 #[derive(Clone, Debug)]
 pub struct Eth {
+    qos: Option<Qos>,
     notes: Vec<(u64, EthWarning)>,
     warned: BTreeSet<EthWarning>,
     smi: Option<Smi>,
@@ -171,6 +175,7 @@ impl Eth {
             None
         };
         let mut e = Self {
+            qos: None,
             notes: Vec::new(),
             warned: BTreeSet::new(),
             smi: None,
@@ -224,9 +229,19 @@ impl Eth {
         }
     }
     fn flag(&mut self, f: u32) {
+        if let Some(q) = self.qos.as_mut() {
+            q.flag(f);
+            return;
+        }
         self.regs.insert(SR, self.reg(SR) | f);
     }
     fn soft_reset(&mut self) {
+        if self.qos.is_some() {
+            self.qos = Some(Qos::default());
+            self.rx_line.clear();
+            self.tx_free = self.now.into();
+            self.rx_free = self.now.into();
+        }
         self.smi = None;
         self.regs.clear();
         for (o, v) in [
@@ -531,8 +546,17 @@ impl Eth {
         }
     }
     fn update(&mut self) {
-        if self.sr_pending && self.clock_present(false) && self.clock_present(true) {
-            self.sr_pending = false;
+        if self.sr_pending {
+            let ready = self.clock && self.clock_present(false) && self.clock_present(true);
+            if let Some(q) = &mut self.qos {
+                if !ready {
+                    q.reset_due = None;
+                } else if q.reset_due.is_none() {
+                    q.reset_due = self.now.checked_add(4);
+                }
+            } else if ready {
+                self.sr_pending = false;
+            }
         }
         self.schedule_tx();
     }
@@ -558,6 +582,9 @@ impl Eth {
                 });
             }
         }
+        if self.qos.is_some() {
+            return self.qos_plan();
+        }
         if let Some(tx) = &self.tx {
             return tx.plan();
         }
@@ -581,6 +608,10 @@ impl Eth {
         self.now = now;
         if self.busy.as_ref().is_some_and(|b| b.ready) {
             let b = self.busy.take().unwrap();
+            if self.qos.is_some() && result.is_err() {
+                self.qos_fail(4096);
+                return;
+            }
             if result.is_err() {
                 self.logs
                     .push((now, "legacy TX status writeback ignored bus failure".into()));
@@ -612,6 +643,9 @@ impl Eth {
                 self.note(EthWarning::RmiiPath);
             }
             return;
+        }
+        if self.qos.is_some() {
+            return self.qos_commit(op, result);
         }
         if let Some(tx) = &mut self.tx {
             tx.commit(result);
@@ -755,6 +789,9 @@ impl Eth {
 }
 impl IrqSource for Eth {
     fn irq_level(&self) -> bool {
+        if let Some(q) = &self.qos {
+            return q.irq();
+        }
         let s = self.status();
         let i = self.reg(IER);
         s & NIS != 0 && i & NIS != 0
@@ -777,12 +814,20 @@ impl Timed for Eth {
                     .and_then(|b| b.end)
                     .map(|p| p.pos.max(self.now)),
             )
+            .chain(self.qos.as_ref().and_then(|q| q.reset_due))
             .chain(self.smi.as_ref().filter(|_| self.clock).and_then(|s| s.due))
             .min()
     }
     fn on_deadline(&mut self) -> Effects {
         if let Some(t) = self.next_deadline() {
             self.now = t;
+            if let Some(q) = &mut self.qos {
+                if q.reset_due == Some(t) {
+                    q.reset_due = None;
+                    self.sr_pending = false;
+                    return Effects::default();
+                }
+            }
             // RX line deadlines survive MAC gating; their timestamps can
             // coincide with a paused SMI or TX event.
             if self.clock && self.smi.as_ref().is_some_and(|s| s.due == Some(t)) {
@@ -828,10 +873,18 @@ impl MmioDevice for Eth {
     }
     fn peek(&self, o: u32, a: Access) -> Result<u32, AccessError> {
         super::access::check(o, a, 0x1400)?;
-        Ok(super::access::extract(self.value(o & !3), o, a.width))
+        let val = if self.qos.is_some() {
+            self.qos_value(o & !3)
+        } else {
+            self.value(o & !3)
+        };
+        Ok(super::access::extract(val, o, a.width))
     }
     fn read(&mut self, o: u32, a: Access) -> Result<u32, AccessError> {
         let v = self.peek(o, a)?;
+        if self.qos.is_some() {
+            return Ok(v);
+        }
         self.now = a.position;
         if !self.legacy_mmc {
             let counter = o & !3;
@@ -858,6 +911,10 @@ impl MmioDevice for Eth {
             return Ok(Effects::default());
         }
         let v = super::access::payload(v, o, a.width);
+        if self.qos.is_some() {
+            self.qos_write(o & !3, v, super::access::payload(u32::MAX, o, a.width));
+            return Ok(Effects::default());
+        }
         let o = o & !3;
         match o {
             BMR if v & 1 != 0 => {
@@ -974,6 +1031,9 @@ impl MmioDevice for Eth {
         let o = o & !3;
         if v.is_some() && !self.clock {
             return Some(AccessLimitation::ClockDisabledWrite);
+        }
+        if self.qos.is_some() {
+            return (!Qos::known(o)).then_some(AccessLimitation::RegisterStoredOnly);
         }
         if let Some(v) = v {
             let bits = match o {

@@ -22,6 +22,10 @@ pub struct Dac {
     clock: bool,
     ready: [bool; 2],
     pending: [Option<u64>; 2],
+    paused: Option<u64>,
+    external: u16,
+    request: [bool; 2],
+    latched: [Option<u32>; 2],
 }
 impl Dac {
     pub fn new(v1: bool, vref: f64, otrim: [u32; 2]) -> Self {
@@ -41,19 +45,64 @@ impl Dac {
             clock: true,
             ready: [false; 2],
             pending: [None; 2],
+            paused: None,
+            external: 0,
+            request: [false; 2],
+            latched: [None; 2],
         };
         d.reset(0);
         d
     }
+    pub(crate) fn clock_at(&mut self, on: bool, now: u64) {
+        if self.external != 0 && self.clock != on {
+            if !on {
+                self.paused = Some(now);
+            } else if let Some(t) = self.paused.take() {
+                for due in self.pending.iter_mut().flatten() {
+                    *due = due.saturating_add(now.saturating_sub(t));
+                }
+            }
+        }
+        self.set_clock(on);
+    }
     pub fn set_clock(&mut self, on: bool) {
         self.clock = on;
+    }
+    pub(crate) fn connect_trigger(&mut self, sel: u8) {
+        self.external |= 1 << sel;
+    }
+    pub(crate) fn dma_request(&self, port: u8) -> bool {
+        self.clock && self.request[usize::from(port)]
+    }
+    pub(crate) fn trigger(&mut self, sel: u8, now: u64) {
+        if !self.clock || self.external & (1 << sel) == 0 {
+            return;
+        }
+        for ch in 0..2 {
+            if !self.en(ch) || !self.ten(ch) || self.tsel(ch) != u32::from(sel) {
+                continue;
+            }
+            let s = Self::sh(ch);
+            if self.request[ch] {
+                self.sr |= 1 << (13 + s);
+                self.request[ch] = false;
+                self.cr &= !(1 << (12 + s));
+            }
+            // Capture the old DHR before requesting its replacement. A DMA
+            // store during the pipeline must not change this conversion.
+            if self.pending[ch].is_none() {
+                self.latched[ch] = Some(self.dhr[ch]);
+                self.pending[ch] = now.checked_add(3);
+                self.request[ch] = self.cr & (1 << (12 + s)) != 0;
+            }
+        }
     }
     pub fn output(&self, ch: u8) -> Option<f64> {
         let ch = usize::from(ch);
         if ch >= 2 || !self.clock || !self.en(ch) || (!self.v1 && matches!(self.mode(ch), 3 | 7)) {
             return None;
         }
-        let code = if !self.v1 && self.pending[ch].is_some() {
+        let code = if !self.v1 && self.external == 0 && self.pending[ch].is_some() {
             self.dhr[ch] & 0xfff
         } else {
             self.dor[ch]
@@ -136,6 +185,7 @@ impl Dac {
         self.dor[ch] = (base + add).min(0xfff);
     }
     fn write_dhr(&mut self, ch: usize, v: u32, now: u64) {
+        self.request[ch] = false;
         self.dhr[ch] = v & 0xfff;
         if !self.ten(ch) {
             // DHR -> DOR one dac_hclk cycle later (RM0456 35.4.6) plus the bus: measured, a DOR
@@ -147,7 +197,14 @@ impl Dac {
         for ch in 0..2 {
             if self.pending[ch].is_some_and(|t| t <= now) {
                 self.pending[ch] = None;
-                self.transfer(ch, false);
+                if let Some(sample) = self.latched[ch].take() {
+                    let next = self.dhr[ch];
+                    self.dhr[ch] = sample;
+                    self.transfer(ch, true);
+                    self.dhr[ch] = next;
+                } else {
+                    self.transfer(ch, false);
+                }
             }
         }
     }
@@ -221,6 +278,13 @@ impl MmioDevice for Dac {
                         self.tri[ch] = (0, true);
                         self.lfsr[ch] = 0xaaa;
                     }
+                    if self.external != 0 && (v >> s) & 0x1003 != 0x1003 {
+                        self.request[ch] = false;
+                    }
+                    if self.external != 0 && v & (1 << s) == 0 && self.latched[ch].take().is_some()
+                    {
+                        self.pending[ch] = None;
+                    }
                     if v & (1 << s) != 0 {
                         self.ready[ch] = true;
                     }
@@ -284,6 +348,15 @@ impl MmioDevice for Dac {
                     bits
                 }
             }),
+            0 if self.external != 0 => (0..2).fold(0, |bits, ch| {
+                let s = ch * 16;
+                let sel = (v >> (s + 2)) & 15;
+                if v & (2 << s) != 0 && sel != 0 && self.external & (1 << sel) == 0 {
+                    bits | (v & (0x3e << s))
+                } else {
+                    bits
+                }
+            }),
             0 => {
                 v & 0x10001000
                     | (0..2).fold(0, |m, ch| {
@@ -311,6 +384,9 @@ impl MmioDevice for Dac {
 }
 impl Timed for Dac {
     fn next_deadline(&self) -> Option<u64> {
+        if self.paused.is_some() {
+            return None;
+        }
         self.pending.iter().flatten().copied().min()
     }
     fn on_deadline(&mut self) -> Effects {
@@ -342,6 +418,9 @@ impl Resettable for Dac {
         self.lfsr = [0xaaa; 2];
         self.tri = [(0, false); 2];
         self.ready = [false; 2];
+        self.request = [false; 2];
+        self.latched = [None; 2];
+        self.paused = None;
         self.pending = [None; 2];
     }
 }

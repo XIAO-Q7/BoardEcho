@@ -5,6 +5,7 @@ pub struct Region {
     pub base: u64,
     pub size: u64,
     pub component: ComponentId,
+    pub device_offset: u32,
 }
 pub const TIMER_REGION_SIZE: u64 = 0x100;
 
@@ -15,7 +16,9 @@ impl AddressMap {
         for region in &regions {
             if region.size == 0
                 || region.size > u32::MAX as u64
-                || region.base % TIMER_REGION_SIZE != 0
+                || (region.device_offset == 0 && region.base % TIMER_REGION_SIZE != 0)
+                || region.base % 4 != 0
+                || u64::from(region.device_offset) + region.size > 1u64 << 32
                 || region.base.checked_add(region.size).is_none()
             {
                 return Err(ConfigError::new(
@@ -48,6 +51,7 @@ impl AddressMap {
             .checked_sub(1)?;
         let r = &self.0[index];
         let offset = address - r.base;
-        (bytes > 0 && offset.checked_add(bytes)? <= r.size).then_some((r.component, offset as u32))
+        (bytes > 0 && offset.checked_add(bytes)? <= r.size)
+            .then(|| (r.component, r.device_offset + offset as u32))
     }
 }

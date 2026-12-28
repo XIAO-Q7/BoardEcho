@@ -97,6 +97,10 @@ struct Ch {
     ht: bool,
     /// LLI0 programmed with BNDT = 0 (UB1 = 1): the channel starts with a link transfer
     link_pending: bool,
+    // One pending edge plus the unit currently in progress. Requests and
+    // triggers are independent: only a committed bus beat consumes an edge.
+    hit: bool,
+    authorized: bool,
     /// DMA batching: prefetched source bytes from `pre_at` (= SAR when filled).
     pre: VecDeque<u8>,
     pre_at: u32,
@@ -144,10 +148,25 @@ impl Ch {
         self.tr2 & (1 << 11) != 0
     }
     fn reqsel(&self) -> usize {
-        (self.tr2 & 0x7f) as usize
+        (self.tr2 & 0xff) as usize
     }
     fn trig(&self) -> bool {
         matches!((self.tr2 >> 24) & 3, 1 | 2)
+    }
+    fn trigger_mode(&self) -> u32 {
+        (self.tr2 >> 14) & 3
+    }
+    fn trigger_source(&self) -> u8 {
+        ((self.tr2 >> 16) & 63) as u8
+    }
+    fn needs_hit(&self, link: bool) -> bool {
+        if !self.trig() || self.authorized {
+            return false;
+        }
+        if self.trigger_mode() == 2 {
+            return link;
+        }
+        !link && self.outq.is_empty() && self.bndt() != 0
     }
     fn tcem(&self) -> u32 {
         self.tr2 >> 30
@@ -246,6 +265,9 @@ impl Ch {
     }
 
     fn start_block(&mut self) {
+        if self.trigger_mode() != 1 {
+            self.authorized = false;
+        }
         self.blk_sar = self.sar;
         self.blk_size = self.bndt();
         self.blk_done = 0;
@@ -256,12 +278,14 @@ impl Ch {
         self.dgrant = 0;
     }
     fn start_lli(&mut self) {
+        self.authorized = false;
         self.start_block();
         self.rep_done = 0;
     }
     fn clear_path(&mut self) {
         self.outq.clear();
         self.pack = (0, 0);
+        self.hit = false;
         self.link_pending = false;
         self.pre.clear();
         self.start_lli();
@@ -411,21 +435,32 @@ struct LinkLoad {
 #[derive(Clone, Debug)]
 pub struct Gpdma {
     pub(crate) warning: Option<crate::diagnostics::SoftWarningKind>,
-    connected: [bool; 128],
+    trigger_mask: u64,
+    published_tcf: u16,
+    connected: [bool; 256],
+    tr2_mask: u32,
     ch: Vec<Ch>,
     clock: bool,
     seccfgr: u32,
     privcfgr: u32,
     rcfglockr: u32,
-    generation: u64,
+    // A channel-local reset must not cancel an unrelated in-flight bus grant.
+    generation: [u64; 16],
     links: Vec<Option<LinkLoad>>,
+    turn: usize,
+    credit: u8,
 }
 impl Gpdma {
     pub fn new(channels: u8, two_d_from: u8) -> Self {
         assert!(channels > 0 && channels <= 16 && two_d_from <= channels);
         Self {
             warning: None,
-            connected: [false; 128],
+            trigger_mask: 0,
+            published_tcf: 0,
+            connected: [false; 256],
+            tr2_mask: TR2_MASK,
+            turn: 0,
+            credit: 0,
             ch: (0..channels)
                 .map(|i| Ch {
                     sr: 1,
@@ -438,7 +473,7 @@ impl Gpdma {
             seccfgr: 0,
             privcfgr: 0,
             rcfglockr: 0,
-            generation: 0,
+            generation: [0; 16],
             links: (0..channels).map(|_| None).collect(),
         }
     }
@@ -449,8 +484,43 @@ impl Gpdma {
         self.clock
             && (self.ch.iter().any(|c| c.cr & CR_EN != 0) || self.links.iter().any(Option::is_some))
     }
+    pub(crate) fn connect_trigger(&mut self, source: u8) {
+        self.trigger_mask |= 1u64 << source;
+    }
+    pub(crate) fn tcf_transitions(&mut self) -> (u16, u16) {
+        let now = self
+            .ch
+            .iter()
+            .enumerate()
+            .fold(0u16, |v, (i, c)| v | (u16::from(c.sr & F_TC != 0) << i));
+        let changed = now ^ self.published_tcf;
+        self.published_tcf = now;
+        (changed, now)
+    }
+    // Timer pulses contain both edges at this resolution. For a latched
+    // flag, the asserted and cleared transitions have distinct positions.
+    pub(crate) fn trigger_edge(&mut self, source: u8, rising: Option<bool>) {
+        if !self.clock || self.trigger_mask & (1u64 << source) == 0 {
+            return;
+        }
+        for c in &mut self.ch {
+            if c.en()
+                && c.trig()
+                && c.trigger_source() == source
+                && rising.is_none_or(|high| high == ((c.tr2 >> 24) & 3 == 1))
+            {
+                if c.hit {
+                    c.sr |= 1 << 14;
+                } else {
+                    c.hit = true;
+                }
+            }
+        }
+    }
     pub fn connect_request(&mut self, port: u8) {
-        assert!(port < 128);
+        if port >= 128 {
+            self.tr2_mask |= 128;
+        }
         self.connected[usize::from(port)] = true;
     }
     pub fn irq(&self, channel: u8) -> bool {
@@ -460,7 +530,7 @@ impl Gpdma {
     }
     pub fn set_clock(&mut self, on: bool) {
         if on != self.clock {
-            self.generation += 1;
+            self.generation = self.generation.map(|g| g.wrapping_add(1));
         }
         self.clock = on;
     }
@@ -562,15 +632,41 @@ impl Gpdma {
             c.link_pending = c.bndt() == 0;
         }
     }
-    pub fn plan(&self, requests: &[bool; 128]) -> Option<Transaction> {
+    pub(crate) fn word_copy(&self, tx: Transaction) -> Option<(u64, u32)> {
+        let c = self.ch.get(tx.channel)?;
+        (!tx.link
+            && c.swreq()
+            && c.sinc()
+            && c.dinc()
+            && c.sdw() == 4
+            && c.ddw() == 4
+            && c.sbl() == 1
+            && c.dbl() == 1
+            && matches!(tx.operation, DmaOperation::Read { .. }))
+        .then(|| (u64::from(c.dar), c.blk_size.saturating_sub(c.bndt()) / 4))
+    }
+    pub fn plan(&self, requests: &[bool]) -> Option<Transaction> {
         if !self.clock {
             return None;
         }
-        for (x, c) in self.ch.iter().enumerate() {
-            if !c.running() || c.trig() {
+        // High-priority traffic precedes the weighted group. Within a
+        // class rotate only after successful grants, never on lookahead.
+        let mut low = None;
+        for offset in 0..self.ch.len() {
+            let x = (self.turn + offset) % self.ch.len();
+            let c = &self.ch[x];
+            if !c.running() || (c.needs_hit(self.links[x].is_some()) && !c.hit) {
                 continue;
             }
-            if !c.swreq() && !self.connected[c.reqsel()] && !requests[c.reqsel()] {
+            // Link fetches and block-end bookkeeping do not consume a peripheral
+            // request. In particular a zero-BNDT entry may load CTR2 itself.
+            let request = requests.get(c.reqsel()).copied().unwrap_or(false);
+            if self.links[x].is_none()
+                && c.bndt() != 0
+                && !c.swreq()
+                && !self.connected[c.reqsel()]
+                && !request
+            {
                 continue;
             }
             let link = self.links[x].as_ref();
@@ -580,7 +676,7 @@ impl Gpdma {
                     width: 4,
                 }
             } else {
-                match c.next(c.swreq() || requests[c.reqsel()]) {
+                match c.next(c.swreq() || request) {
                     Next::Wait => continue,
                     Next::Read => DmaOperation::Read {
                         address: c.sar,
@@ -594,25 +690,49 @@ impl Gpdma {
                     Next::BlockEnd => DmaOperation::Boundary,
                 }
             };
-            return Some(Transaction {
+            let tx = Transaction {
                 channel: x,
                 operation,
-                generation: self.generation,
+                generation: self.generation[x],
                 link: link.is_some(),
-            });
+            };
+            if (c.cr >> 22) & 3 == 3 {
+                return Some(tx);
+            }
+            low.get_or_insert(tx);
         }
-        None
+        low
     }
     pub fn commit(&mut self, p: Transaction, result: Result<u32, ()>) -> DmaEffects {
         let mut e = DmaEffects::default();
-        if p.generation != self.generation || p.channel >= self.ch.len() || !self.clock {
+        if p.channel >= self.ch.len() || p.generation != self.generation[p.channel] || !self.clock {
             return e;
         }
         let x = p.channel;
         if !self.ch[x].running() {
             return e;
         }
-        self.generation += 1;
+        // Approximate low/mid/high weights with 1/2/3 service quanta;
+        // charge grants, not the number of times a request was polled.
+        if self.ch[x].needs_hit(p.link) {
+            self.ch[x].hit = false;
+            self.ch[x].authorized = true;
+        }
+        let prio = (self.ch[x].cr >> 22) & 3;
+        let left = if self.turn == x && self.credit > 0 {
+            self.credit - 1
+        } else if prio == 3 {
+            0
+        } else {
+            prio as u8
+        };
+        self.credit = left;
+        self.turn = if left == 0 {
+            (x + 1) % self.ch.len()
+        } else {
+            x
+        };
+        self.generation[x] = self.generation[x].wrapping_add(1);
         let c = &self.ch[x];
         if !p.link
             && (matches!(p.operation, DmaOperation::Read { .. }) && c.src_gated() && c.sgrant == 0
@@ -644,7 +764,7 @@ impl Gpdma {
             let c = &mut self.ch[x];
             match reg {
                 0x40 => c.tr1 = v & TR1_MASK,
-                0x44 => c.tr2 = v & TR2_MASK,
+                0x44 => c.tr2 = v & self.tr2_mask,
                 0x48 => {
                     c.br1 = v & c.br1_mask();
                     c.br1_prog = c.br1;
@@ -700,6 +820,9 @@ impl Gpdma {
                 c.br1 = (c.br1 & !0xffff) | (c.bndt() - w);
                 c.sbeat += 1;
                 if c.sbeat == c.sbl() {
+                    if c.trigger_mode() == 3 && !c.dreq() {
+                        c.authorized = false;
+                    }
                     c.sbeat = 0;
                     if c.two_d {
                         c.sar = Ch::offset(c.sar, c.tr3 & 0x1fff, c.br1 & (1 << 28) != 0);
@@ -721,6 +844,9 @@ impl Gpdma {
                 }
                 c.dbeat += 1;
                 if c.dbeat == c.dbl() {
+                    if c.trigger_mode() == 3 && c.dreq() {
+                        c.authorized = false;
+                    }
                     c.dbeat = 0;
                     if c.two_d {
                         c.dar = Ch::offset(c.dar, (c.tr3 >> 16) & 0x1fff, c.br1 & (1 << 29) != 0);
@@ -958,48 +1084,6 @@ impl Gpdma {
         }
         Some(t)
     }
-    /// Check if every active channel on this GPDMA controller is an inline-eligible
-    /// memory-to-SPI TX channel targeting one of the batched SPIs, and return the
-    /// earliest cycle at which any active channel's status register (TCF/HTF) or
-    /// prefetch window may change.
-    pub(crate) fn spin_quiet_until(
-        &self,
-        now: u64,
-        pace_for: &dyn Fn(u8, u32) -> Option<(u32, u64)>,
-    ) -> Option<u64> {
-        if !self.clock {
-            return Some(u64::MAX);
-        }
-        let mut earliest = u64::MAX;
-        for (x, c) in self.ch.iter().enumerate() {
-            if !c.running() {
-                continue;
-            }
-            if c.swreq()
-                || c.trig()
-                || self.links[x].is_some()
-                || !c.inline_ok()
-                || (c.bndt() > 0 && (c.pre.is_empty() || c.pre_at != c.sar))
-            {
-                return None;
-            }
-            let (slack, per_beat) = pace_for(c.reqsel() as u8, c.dar)?;
-            let items = |bytes: u32| bytes / c.ddw().max(1) + c.outq.len() as u32;
-            let mut lim = items(c.pre.len() as u32).min(items(c.bndt()));
-            if !c.ht && c.blk_size > 0 {
-                let need = c.blk_size.div_ceil(2).saturating_sub(c.blk_done);
-                if need > 0 {
-                    lim = lim.min(need.div_ceil(c.sdw().max(1)));
-                }
-            }
-            if lim <= slack {
-                return Some(now);
-            }
-            let t = now.saturating_add(u64::from(lim - slack).saturating_mul(per_beat.max(1)));
-            earliest = earliest.min(t);
-        }
-        Some(earliest)
-    }
     /// True if `offset` addresses a channel status register (`CxSR`) whose read is pure.
     pub(crate) fn is_pure_sr_offset(offset: u32) -> bool {
         matches!(Self::chan(offset & !3), Some((_, 0x10)))
@@ -1030,7 +1114,7 @@ impl Gpdma {
                                 width: c.ddw() as u8,
                                 value: c.dst_order(c.outq.front().unwrap().0),
                             },
-                            generation: self.generation,
+                            generation: self.generation[x],
                             link: false,
                         },
                     });
@@ -1051,7 +1135,7 @@ impl Gpdma {
                                 address: c.sar,
                                 width: w as u8,
                             },
-                            generation: self.generation,
+                            generation: self.generation[x],
                             link: false,
                         },
                         value: val,
@@ -1065,7 +1149,7 @@ impl Gpdma {
                         transaction: Transaction {
                             channel: x,
                             operation: DmaOperation::Boundary,
-                            generation: self.generation,
+                            generation: self.generation[x],
                             link: false,
                         },
                     });
@@ -1090,7 +1174,6 @@ impl MmioDevice for Gpdma {
         }
         let v = super::access::payload(v, o, a.width);
         let o = o & !3;
-        self.generation += 1;
         match Self::chan(o) {
             None => match o {
                 0 => self.seccfgr = v & 0xffff,
@@ -1105,7 +1188,14 @@ impl MmioDevice for Gpdma {
                 if r == 12 {
                     self.ch[x].sr &= !(v & FLAGS);
                 } else if r == 20 {
+                    let old = self.ch[x].cr;
                     self.control(x, v);
+                    if (old ^ self.ch[x].cr) & (CR_EN | CR_SUSP) != 0 || v & 2 != 0 {
+                        self.generation[x] = self.generation[x].wrapping_add(1);
+                        if self.turn == x {
+                            self.credit = 0;
+                        }
+                    }
                 } else {
                     let c = &mut self.ch[x];
                     if !c.en() {
@@ -1120,7 +1210,7 @@ impl MmioDevice for Gpdma {
                                         0x7fff7fff
                                     }
                             }
-                            0x44 => c.tr2 = v & TR2_MASK,
+                            0x44 => c.tr2 = v & self.tr2_mask,
                             0x48 => {
                                 c.br1 = v & c.br1_mask();
                                 c.br1_prog = c.br1;
@@ -1145,10 +1235,14 @@ impl MmioDevice for Gpdma {
         }
         let (x, r) = Self::chan(o & !3)?;
         let c = self.ch.get(x)?;
-        if r == 0x14 && v & 1 != 0 && !c.swreq() && !self.connected[c.reqsel()] {
+        if r == 0x14 && v & 1 != 0 && c.bndt() != 0 && !c.swreq() && !self.connected[c.reqsel()] {
             return Some(AccessLimitation::RegisterNotModeled);
         }
-        if r == 0x14 && c.trig() && v & 1 != 0 {
+        if r == 0x14
+            && c.trig()
+            && v & 1 != 0
+            && self.trigger_mask & (1u64 << c.trigger_source()) == 0
+        {
             Some(AccessLimitation::BitsNotModeled {
                 bits: c.tr2 & 0x03000000,
             })
@@ -1160,10 +1254,13 @@ impl MmioDevice for Gpdma {
 impl Resettable for Gpdma {
     fn reset(&mut self, _: u64) {
         self.warning = None;
-        self.generation += 1;
+        self.generation = self.generation.map(|g| g.wrapping_add(1));
         self.seccfgr = 0;
         self.privcfgr = 0;
         self.rcfglockr = 0;
+        self.published_tcf = 0;
+        self.turn = 0;
+        self.credit = 0;
         for (c, l) in self.ch.iter_mut().zip(&mut self.links) {
             *c = Ch {
                 two_d: c.two_d,

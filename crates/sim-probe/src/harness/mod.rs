@@ -24,6 +24,7 @@ pub enum TargetPreset {
     Esp32s3,
     Stm32f429zi,
     Stm32u585ci,
+    Stm32h563zi,
     CortexM4Minimal,
     CortexM4Io,
     SystemF429,
@@ -34,6 +35,7 @@ impl TargetPreset {
     pub const ALL: &'static [TargetPreset] = &[
         Self::Stm32f429zi,
         Self::Stm32u585ci,
+        Self::Stm32h563zi,
         Self::CortexM4Minimal,
         Self::CortexM4Io,
         Self::Esp32s3,
@@ -46,6 +48,7 @@ impl TargetPreset {
             "esp32s3" => Ok(Self::Esp32s3),
             "stm32f429zi" | "f429" | "f429zi" => Ok(Self::Stm32f429zi),
             "stm32u585ci" | "u585" | "u585ci" => Ok(Self::Stm32u585ci),
+            "stm32h563zi" | "stm32h563zit6" | "h563zi" => Ok(Self::Stm32h563zi),
             "cortex-m4-minimal" | "minimal" => Ok(Self::CortexM4Minimal),
             "cortex-m4-io" | "io" => Ok(Self::CortexM4Io),
             "system-f429" => Ok(Self::SystemF429),
@@ -59,6 +62,7 @@ impl TargetPreset {
             Self::Esp32s3 => "esp32s3",
             Self::Stm32f429zi => "stm32f429zi",
             Self::Stm32u585ci => "stm32u585ci",
+            Self::Stm32h563zi => "stm32h563zi",
             Self::CortexM4Minimal => "cortex-m4-minimal",
             Self::CortexM4Io => "cortex-m4-io",
             Self::SystemF429 => "system-f429",
@@ -85,6 +89,7 @@ impl TargetPreset {
         match self {
             Self::Stm32f429zi => Target::Stm32f429zi.reference_board(),
             Self::Stm32u585ci => Target::Stm32u585ci.reference_board(),
+            Self::Stm32h563zi => Target::Stm32h563zi.reference_board(),
             _ => Default::default(),
         }
     }
@@ -92,6 +97,7 @@ impl TargetPreset {
         match self {
             Self::Stm32f429zi => Target::Stm32f429zi.peripherals(),
             Self::Stm32u585ci => Target::Stm32u585ci.peripherals(),
+            Self::Stm32h563zi => Target::Stm32h563zi.peripherals(),
             Self::Esp32s3 => Target::Esp32s3.peripherals(),
             Self::CortexM4Minimal => CortexM4Minimal::peripherals(),
             Self::CortexM4Io => CortexM4Minimal::io_peripherals(),
@@ -130,6 +136,14 @@ impl TargetPreset {
                 processors,
                 image,
                 Target::Stm32u585ci,
+                board,
+                None,
+                placement,
+            ),
+            Self::Stm32h563zi => Runtime::for_target_at(
+                processors,
+                image,
+                Target::Stm32h563zi,
                 board,
                 None,
                 placement,
@@ -177,6 +191,10 @@ pub enum InputEvent {
         esi: bool,
         dlc: u8,
         data: Vec<u8>,
+    },
+    Ethernet {
+        component: String,
+        frame: crate::fabric::frame::EthernetFrame,
     },
     UsbHost {
         component: String,
@@ -259,6 +277,13 @@ impl InputEvent {
                     data.clone(),
                 )?;
                 m.schedule_frame(position, target, FrameInput::Can(frame))
+                    .map_err(|e| format!("schedule_frame({component}): {e:?}"))
+            }
+            Self::Ethernet { component, frame } => {
+                let id = m
+                    .component_id(component)
+                    .ok_or_else(|| format!("unknown component {component}"))?;
+                m.schedule_frame(position, id, FrameInput::Ethernet(frame.clone()))
                     .map_err(|e| format!("schedule_frame({component}): {e:?}"))
             }
             Self::UsbHost { component, event } => {
@@ -370,6 +395,30 @@ impl InputEvent {
                     ),
                 ),
             ]),
+            Self::Ethernet { component, frame } => {
+                use crate::fabric::frame::EthernetFault;
+                obj([
+                    ("kind", JsonValue::String("ethernet".into())),
+                    ("component", JsonValue::String(component.clone())),
+                    (
+                        "hex",
+                        JsonValue::String(
+                            frame.bytes().iter().map(|b| format!("{b:02x}")).collect(),
+                        ),
+                    ),
+                    (
+                        "fault",
+                        JsonValue::String(
+                            match frame.fault() {
+                                EthernetFault::None => "none",
+                                EthernetFault::BadFcs => "crc",
+                                EthernetFault::PhyReceiveError => "rx_er",
+                            }
+                            .into(),
+                        ),
+                    ),
+                ])
+            }
             Self::UsbHost { component, event } => {
                 let mut fields = vec![
                     ("kind", JsonValue::String("usb_host".into())),
@@ -378,6 +427,10 @@ impl InputEvent {
                 match event {
                     UsbHostEvent::Reset => {
                         fields.push(("op", JsonValue::String("reset".into())));
+                    }
+                    UsbHostEvent::Sof { number } => {
+                        fields.push(("op", JsonValue::String("sof".into())));
+                        fields.push(("number", JsonValue::Uint(u64::from(*number))));
                     }
                     UsbHostEvent::Setup { endpoint, data } => {
                         fields.push(("op", JsonValue::String("setup".into())));
@@ -577,11 +630,37 @@ impl InputEvent {
                     data,
                 })
             }
+            "ethernet" => {
+                use crate::fabric::frame::{EthernetFault, EthernetFrame};
+                let component = req_str(v, "component")?.to_owned();
+                let fault = match v
+                    .get("fault")
+                    .map(|_| req_str(v, "fault"))
+                    .transpose()?
+                    .unwrap_or("none")
+                {
+                    "none" => EthernetFault::None,
+                    "crc" => EthernetFault::BadFcs,
+                    "rx_er" => EthernetFault::PhyReceiveError,
+                    _ => return Err("invalid Ethernet fault".into()),
+                };
+                let hex = req_str(v, "hex")?;
+                if hex.len() > 8192 {
+                    return Err("oversize Ethernet input".into());
+                }
+                Ok(Self::Ethernet {
+                    component,
+                    frame: EthernetFrame::new(parse_hex_bytes(hex)?, fault)?,
+                })
+            }
             "usb_host" => {
                 let component = req_str(v, "component")?.to_owned();
                 let op = req_str(v, "op")?;
                 let parse_ep = || -> Result<u8, String> {
-                    let ep = v.get("endpoint").and_then(JsonValue::as_u64).unwrap_or(0);
+                    let ep = match v.get("endpoint") {
+                        Some(value) => value.as_u64().ok_or("invalid USB endpoint number")?,
+                        None => 0,
+                    };
                     u8::try_from(ep).map_err(|_| "USB endpoint out of range".to_owned())
                 };
                 let parse_bytes = |limit: usize| -> Result<Vec<u8>, String> {
@@ -602,6 +681,13 @@ impl InputEvent {
                 };
                 let event = match op {
                     "reset" => UsbHostEvent::Reset,
+                    "sof" => UsbHostEvent::Sof {
+                        number: v
+                            .get("number")
+                            .and_then(JsonValue::as_u64)
+                            .and_then(|n| u16::try_from(n).ok())
+                            .ok_or("invalid USB frame number")?,
+                    },
                     "setup" => {
                         let endpoint = parse_ep()?;
                         let raw = parse_bytes(8)?;

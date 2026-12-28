@@ -1,6 +1,8 @@
-//! U5 ADC12. Algorithms adapted from project-owned legacy ip/adc.rs.
+//! Wide and paired SAR ADCs. Algorithms adapted from project-owned legacy ip/adc.rs.
 //! One sampling/completion event per deadline; pure peek never advances hardware.
 use crate::component::*;
+mod sar;
+pub use sar::{Common, Sar};
 use std::collections::{BTreeMap, VecDeque};
 #[cfg(test)]
 #[path = "adc_tests.rs"]
@@ -14,6 +16,7 @@ pub enum AnalogValue {
 }
 #[derive(Clone, Copy, Debug)]
 pub struct AdcParams {
+    pub sar: Sar,
     pub vdda: f64,
     pub vrefint: f64,
     pub vbat: f64,
@@ -22,6 +25,7 @@ pub struct AdcParams {
 impl Default for AdcParams {
     fn default() -> Self {
         Self {
+            sar: Sar::Wide,
             vdda: 3.3,
             vrefint: 6560.0 / 16383.0 * 3.0,
             vbat: 3.3,
@@ -36,6 +40,10 @@ pub struct Adc {
     fifo: VecDeque<u32>,
     conv: Option<(u64, u64, bool, usize)>,
     sampled: bool,
+    hold: f64,
+    paused: Option<(u64, f64)>,
+    cal_at: Option<u64>,
+    ready_at: Option<u64>,
     ovs: (u64, u32),
     inputs: [AnalogValue; 20],
     pub(crate) invalid_inputs: u32,
@@ -55,6 +63,10 @@ impl Adc {
             fifo: VecDeque::new(),
             conv: None,
             sampled: false,
+            hold: 0.,
+            paused: None,
+            cal_at: None,
+            ready_at: None,
             ovs: (0, 0),
             inputs: [AnalogValue::Disconnected; 20],
             invalid_inputs: 0,
@@ -98,6 +110,34 @@ impl Adc {
         self.clock = on;
         self.kernel = ratio;
     }
+    pub(crate) fn clock_at(&mut self, on: bool, bus: f64, kernel: f64, now: u64) {
+        let old = self.ratio();
+        self.set_clock_domain(on, bus, kernel);
+        if !self.paired() {
+            return;
+        }
+        let new = self.ratio();
+        if !on || new == 0. {
+            if old > 0. && self.paused.is_none() {
+                self.paused = Some((now, old));
+            }
+            return;
+        }
+        let (origin, rate) = self.paused.take().unwrap_or((now, old));
+        if rate == 0. || (origin == now && rate == new) {
+            return;
+        }
+        // Scale only unconsumed ADC cycles. Time spent gated is never work.
+        let resume = |t: u64| {
+            now.saturating_add((t.saturating_sub(origin) as f64 * new / rate).ceil() as u64)
+        };
+        self.cal_at = self.cal_at.map(resume);
+        self.ready_at = self.ready_at.map(resume);
+        if let Some((s, c, _, _)) = &mut self.conv {
+            *s = resume(*s);
+            *c = resume(*c);
+        }
+    }
     pub fn set_clock_domain(&mut self, on: bool, bus: f64, kernel: f64) {
         assert!(bus.is_finite() && bus >= 1.0);
         self.bus_ratio = bus;
@@ -133,28 +173,28 @@ impl Adc {
         }
     }
     fn cycles(&self, n: u64) -> u64 {
-        let presc = [1, 2, 4, 6, 8, 10, 12, 16, 32, 64, 128, 256]
-            .get(((self.r(0x308) >> 18) & 15) as usize)
-            .copied()
-            .unwrap_or(256);
-        ((n * presc) as f64
-            * if self.kernel > 0.0 {
-                self.kernel
-            } else {
-                self.bus_ratio
-            })
-        .round()
-        .max(1.0) as u64
+        let value = n as f64 * self.ratio();
+        if self.paired() {
+            value.ceil().max(1.) as u64
+        } else {
+            value.round().max(1.) as u64
+        }
     }
     fn start(&mut self, now: u64, inj: bool, i: usize) {
         let ch = self.channel(inj, i).min(19);
-        let smp = [5, 6, 12, 20, 36, 68, 391, 814]
-            [((self.r(0x14 + 4 * (ch / 10) as u32) >> (3 * (ch % 10))) & 7) as usize];
-        let a = self.cycles(smp);
-        let b = self.cycles([17, 15, 13, 11][((self.r(0xc) >> 2) & 3) as usize]);
+        let smp = ((self.r(0x14 + 4 * (ch / 10) as u32) >> (3 * (ch % 10))) & 7) as usize;
+        let (sample, total) = if self.paired() {
+            self.timings(smp)
+        } else {
+            let a = self.cycles([5, 6, 12, 20, 36, 68, 391, 814][smp]);
+            (
+                a,
+                a.saturating_add(self.cycles([17, 15, 13, 11][((self.r(0xc) >> 2) & 3) as usize])),
+            )
+        };
         self.conv = now
-            .checked_add(a)
-            .zip(now.checked_add(a).and_then(|x| x.checked_add(b)))
+            .checked_add(sample)
+            .zip(now.checked_add(total))
             .map(|(s, c)| (s, c, inj, i));
         self.sampled = false;
     }
@@ -224,7 +264,11 @@ impl Adc {
         (value as u32) << ((self.r(0x10) >> 28) & 15)
     }
     fn push(&mut self, value: u32) {
-        let depth = if self.r(0xc) & 3 != 0 { 8 } else { 1 };
+        let depth = if !self.paired() && self.r(0xc) & 3 != 0 {
+            8
+        } else {
+            1
+        };
         if self.r(0xc) & 4096 != 0 {
             if !self.fifo.is_empty() {
                 self.flag(16);
@@ -242,9 +286,19 @@ impl Adc {
         // ADVREGEN, ADEN, ADSTART and JADSTART all request use of VDDA.
         self.supply_warning |= !self.supply && v & ((1 << 28) | 0b1101) != 0;
         let old = self.r(8);
+        let v = if self.paired() {
+            let req = self.power(v, now);
+            if req >> 31 != 0 || self.ready_at.is_some() || req & (3 << 28) != 1 << 28 {
+                self.set(8, req);
+                return;
+            }
+            req
+        } else {
+            v
+        };
         let mask = (3 << 28) | (15 << 24) | (1 << 16);
         let mut cr = (old & !mask) | (v & mask);
-        if cr & (3 << 28) == 1 << 28 && self.supply {
+        if !self.paired() && cr & (3 << 28) == 1 << 28 && self.supply {
             self.flag(4096);
         }
         if v & 1 != 0 && self.r(0) & 4096 != 0 && cr & 1 == 0 {
@@ -268,7 +322,7 @@ impl Adc {
             }
             if v & bit != 0 && v & stop == 0 && old & bit == 0 && cr & 1 != 0 {
                 cr |= bit;
-                if self.kernel > 0.0 && !self.external(inj) && (inj || self.conv.is_none()) {
+                if self.ratio() > 0.0 && !self.external(inj) && (inj || self.conv.is_none()) {
                     self.ovs = (0, 0);
                     self.start(now, inj, 0);
                 }
@@ -285,7 +339,8 @@ impl Adc {
             (self.r(0xc) >> 5) & 31
         };
         if !self.clock
-            || self.kernel == 0.0
+            || self.ratio() == 0.0
+            || self.ready_at.is_some()
             || self.r(8) & 1 == 0
             || !self.external(inj)
             || configured != sel
@@ -301,7 +356,7 @@ impl Adc {
         self.start(now, inj, 0);
     }
     pub fn dma_request(&self) -> bool {
-        self.r(0xc) & 1 != 0 && !self.fifo.is_empty()
+        self.clock && self.r(0xc) & 1 != 0 && !self.fifo.is_empty()
     }
     pub fn dma_done(&mut self) {
         if self.r(0xc) & 3 == 1 {
@@ -314,8 +369,9 @@ impl Adc {
     }
     fn image(&self, o: u32) -> u32 {
         match o {
+            8 if self.paired() => self.r(8) & !0x32,
             8 => self.r(8) & !0x80000032,
-            0x40 => self.fifo.front().copied().unwrap_or(0),
+            0x40 => self.fifo.front().copied().unwrap_or_else(|| self.r(0x40)),
             0x300 => self.r(0) & 0x7ff,
             _ => self.r(o),
         }
@@ -323,28 +379,56 @@ impl Adc {
 }
 impl Timed for Adc {
     fn next_deadline(&self) -> Option<u64> {
-        self.conv.map(|c| if self.sampled { c.1 } else { c.0 })
+        if self.paired() && (!self.clock || self.ratio() == 0.) {
+            return None;
+        }
+        self.cal_at
+            .or(self.ready_at)
+            .or_else(|| self.conv.map(|c| if self.sampled { c.1 } else { c.0 }))
     }
     fn on_deadline(&mut self) -> Effects {
+        if self.cal_at.take().is_some() {
+            self.set(8, self.r(8) & !(1 << 31));
+            return Effects::default();
+        }
+        if self.ready_at.take().is_some() {
+            self.flag(1);
+            return Effects::default();
+        }
         let Some((_, tc, inj, i)) = self.conv else {
             return Effects::default();
         };
         if !self.sampled {
             self.sampled = true;
+            if self.paired() {
+                self.hold = self.input12(self.channel(inj, i));
+            }
             if !inj {
                 self.flag(2);
             }
             return Effects::default();
         }
         let ch = self.channel(inj, i);
-        let voltage = self.volts(ch);
-        let bits = [14, 12, 10, 8][((self.r(0xc) >> 2) & 3) as usize];
-        let raw =
-            ((voltage / self.params.vdda).clamp(0.0, 1.0) * 16383.0).round() as u64 >> (14 - bits);
+        let voltage = if self.paired() {
+            self.hold
+        } else {
+            self.volts(ch)
+        };
+        let bits = self.resolution();
+        let fraction = (voltage / self.params.vdda).clamp(0., 1.);
+        let raw = if self.paired() {
+            (fraction * f64::from((1 << bits) - 1)).round() as u64
+        } else {
+            (fraction * 16383.).round() as u64 >> (14 - bits)
+        };
         self.ovs.0 += raw;
         self.ovs.1 += 1;
         let n = if self.r(0x10) & if inj { 2 } else { 1 } != 0 {
-            ((self.r(0x10) >> 16) & 1023) + 1
+            if self.paired() {
+                2 << ((self.r(16) >> 2) & 7)
+            } else {
+                ((self.r(0x10) >> 16) & 1023) + 1
+            }
         } else {
             1
         };
@@ -352,13 +436,20 @@ impl Timed for Adc {
             self.start(tc, inj, i);
             return Effects::default();
         }
-        let value = self.result(ch, self.ovs.0, self.ovs.1);
+        let value = if self.paired() {
+            self.result12(ch, inj)
+        } else {
+            self.result(ch, self.ovs.0, self.ovs.1)
+        };
         self.ovs = (0, 0);
         if inj {
             self.set(0x80 + 4 * i as u32, value);
             self.flag(32);
         } else {
             self.push(value);
+            if self.paired() {
+                self.set(0x40, self.fifo.front().copied().unwrap_or(value));
+            }
         }
         if i + 1 < self.len(inj) {
             self.start(tc, inj, i + 1);
@@ -409,7 +500,11 @@ impl MmioDevice for Adc {
             0 => self.set(0, self.r(0) & !(v & 0x3ff)),
             4 => self.set(4, v & 0x3ff),
             8 => self.control(v, a.position),
+            0x14 if self.paired() => self.set(o, v & 0xbfffffff),
             0x14 | 0x18 => self.set(o, v & 0x3fffffff),
+            0x40 | 0x80..=0x8c if self.paired() => {}
+            0x20 if self.paired() => self.set(o, v & 0x0fff0fff),
+            0x24 | 0x28 if self.paired() => self.set(o, v & 0xff00ff),
             0x1c => self.set(o, v & 0xfffff),
             _ => self.set(o, v),
         }
@@ -423,6 +518,16 @@ impl MmioDevice for Adc {
         let o = o & !3;
         let bits = match o {
             8 if !self.supply => v & (1 << 28),
+            0xc if self.paired() => {
+                v & 0x023f4000
+                    | if (v >> 10) & 3 >= 2 { v & 0xc00 } else { 0 }
+                    | if self.external(false) && self.trigger_mask[0] & (1 << ((v >> 5) & 31)) == 0
+                    {
+                        v & 0xfe0
+                    } else {
+                        0
+                    }
+            }
             0xc => {
                 v & 0x01d14000
                     | if v & 3 == 2 { 2 } else { 0 }
@@ -443,6 +548,7 @@ impl MmioDevice for Adc {
                 }
             }
             0x70 => v & 0x80000000,
+            0xa0 | 0xa4 if self.paired() => 0,
             0xa0 | 0xa4 | 0xc0 => v,
             _ => 0,
         };
@@ -460,8 +566,17 @@ impl Resettable for Adc {
         self.regs.clear();
         self.set(8, 1 << 29);
         self.set(0xc, 0x80000000);
-        for o in [0xac, 0xb4, 0xbc] {
-            self.set(o, 0x1ffffff);
+        self.paused = None;
+        self.cal_at = None;
+        self.ready_at = None;
+        if self.paired() {
+            self.set(0x20, 0xfff0000);
+            self.set(0x24, 0xff0000);
+            self.set(0x28, 0xff0000);
+        } else {
+            for o in [0xac, 0xb4, 0xbc] {
+                self.set(o, 0x1ffffff);
+            }
         }
         self.fifo.clear();
         self.conv = None;

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "h563-exti",
+      "firmware": "../../target/h5/GPIO_EXTI/app.elf",
+      "case": "exti.json"
+    }
+  ]
+}

@@ -9,10 +9,16 @@ pub(crate) struct AppliedMpu {
     // Disabled contexts all share baseline; HFNMI only matters if it changes
     // effective enable, and privilege only matters for a split map.
     signature: Option<(Option<(u64, bool)>, bool)>,
+    sram_wp: u64,
     overrides: Vec<(u64, u64, u8)>,
 }
 
 impl AppliedMpu {
+    pub(crate) fn remap(&mut self, base: u64, size: u64) {
+        self.signature = None;
+        self.overrides
+            .retain(|&(lo, hi, _)| hi <= base || lo >= base + size);
+    }
     pub(super) fn active(&self) -> bool {
         matches!(self.signature, Some((Some(_), _)))
     }
@@ -61,20 +67,24 @@ impl Core {
         mpu: &MpuState,
         privileged: bool,
         hfnmi: bool,
+        sram_wp: u64,
     ) -> Result<(), CoreError> {
         let active = mpu.effectively_enabled(hfnmi);
         let key = (
             active.then(|| (mpu.revision(), privileged && mpu.has_priv_split())),
             self.boot_alias.is_some(),
         );
-        if applied.signature == Some(key) {
+        if applied.signature == Some(key) && applied.sram_wp == sram_wp {
             return Ok(());
         }
-        if !active && applied.overrides.is_empty() {
+        if !active && sram_wp == 0 && applied.overrides.is_empty() {
             applied.signature = Some(key);
             return Ok(());
         }
         let mut boundaries = mpu.boundaries();
+        if sram_wp != 0 {
+            boundaries.extend((0..=64).map(|n| 0x20040000 + 1024u64 * n));
+        }
         for &(a, b, _) in &applied.overrides {
             boundaries.extend([a, b]);
         }
@@ -100,6 +110,9 @@ impl Core {
         }
         if let Some(b) = self.extra_ram {
             banks.push((b.base, b.size, perm::READ | perm::WRITE));
+        }
+        if let Some((base, bytes)) = &self.xip {
+            banks.push((*base, bytes.len() as u64, perm::READ | perm::EXEC));
         }
         banks.extend(self.readonly_data.iter().map(|&(a, n)| (a, n, perm::READ)));
         banks.sort_unstable();
@@ -128,6 +141,13 @@ impl Core {
                 } else {
                     baseline
                 };
+                let desired = if (0x20040000..0x20050000).contains(&a)
+                    && sram_wp & (1 << ((a - 0x20040000) / 1024)) != 0
+                {
+                    desired & !perm::WRITE
+                } else {
+                    desired
+                };
                 let index = applied.overrides.partition_point(|&(_, hi, _)| hi <= a);
                 let old = applied
                     .overrides
@@ -150,6 +170,7 @@ impl Core {
         if exec_changed {
             self.mark_code_modified();
         }
+        applied.sram_wp = sram_wp;
         applied.overrides = next;
         applied.signature = Some(key);
         Ok(())

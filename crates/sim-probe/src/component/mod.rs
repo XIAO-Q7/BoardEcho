@@ -100,6 +100,7 @@ pub trait MmioDevice {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetCause {
+    Standby,
     Software,
     IndependentWatchdog,
     WindowWatchdog,

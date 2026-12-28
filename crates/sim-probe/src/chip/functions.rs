@@ -246,6 +246,39 @@ pub(super) fn connect(c: &mut ChipConfig, t: Target) {
                 });
             }
         }
+        Target::Stm32h563zi => {
+            part(
+                c,
+                "eth",
+                0x40028000,
+                ModelConfig::EthQos,
+                Some(106),
+                Some((0x88, 19, 0)),
+            );
+            c.connections.rmii.push(RmiiBinding {
+                eth: "eth".into(),
+                syscfg: "sbs".into(),
+                rcc: Some("rcc".into()),
+            });
+            for (signal, pin) in [
+                (EthSignal::Mdc, "gpioc.1"),
+                (EthSignal::Mdio, "gpioa.2"),
+                (EthSignal::RefClk, "gpioa.1"),
+                (EthSignal::CrsDv, "gpioa.7"),
+                (EthSignal::Rxd0, "gpioc.4"),
+                (EthSignal::Rxd1, "gpioc.5"),
+                (EthSignal::TxEn, "gpiog.11"),
+                (EthSignal::Txd0, "gpiog.13"),
+                (EthSignal::Txd1, "gpiob.15"),
+            ] {
+                c.digital.eth_af.push(EthAfBinding {
+                    pin: pin.into(),
+                    af: 11,
+                    peripheral: "eth".into(),
+                    signal,
+                });
+            }
+        }
         Target::Stm32u585ci => {
             for (name, base, model, bit, irq) in [
                 ("aes", 0x420c_0000, ModelConfig::AesU5, 16, 93),

@@ -326,10 +326,30 @@ impl ChipPack {
                 {
                     p.idcode = dbgmcu_idcode
                 }
-                M::FlashF4 { flash_base } | M::FlashU5 { flash_base } => {
-                    *flash_base = memory.flash_base as u32
-                }
+                M::FlashH5 { flash_base }
+                | M::FlashF4 { flash_base }
+                | M::FlashU5 { flash_base } => *flash_base = memory.flash_base as u32,
                 _ => (),
+            }
+        }
+        chip_config.connections.dma_flash =
+            Some(memory.flash_base..memory.flash_base + memory.flash_size);
+        let default = extends.main_memory();
+        if memory.ram_base != default.ram_base
+            || memory.ram_size != default.ram_size
+            || extra_ram != Some(extends.extra_ram())
+        {
+            // A resized pack supplies an aperture but no bank topology.
+            chip_config.connections.dma_ram.clear();
+            chip_config
+                .connections
+                .dma_ram
+                .push(memory.ram_base..memory.ram_base + memory.ram_size);
+            if let Some(bank) = extra_ram.filter(|x| x.dma) {
+                chip_config
+                    .connections
+                    .dma_ram
+                    .push(bank.base..bank.base + bank.size);
             }
         }
         // These are also mapped by the family-specific core constructor.
@@ -342,6 +362,7 @@ impl ChipPack {
                 (0x42000000, 0x02000000),
             ]),
             Stm32::Stm32u585ci => regions.push((0x0bfa0000, 2048)),
+            Stm32::Stm32h563zi => regions.push((0x08fff000, 4096)),
         }
         for i in &chip_config.instances {
             let n = chip_config.window(i);

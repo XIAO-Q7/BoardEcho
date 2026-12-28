@@ -8,7 +8,8 @@
 //! AUTOEND (STOP) / TC, CR2.STOP, NACKF + automatic STOP, SCL from TIMINGR (PRESC / SCLL / SCLH /
 //! SDADEL) with clock synchronisation: the high period counts from the moment SCL is seen high,
 //! so a target stretching SCL delays it; arbitration loss (ARLO); DMA requests (TXIS / RXNE).
-//! Not modelled: SMBus, 10-bit, noise filters, tSYNC and rise times (the period is a few kernel
+//! Also supports ten-bit OA1: write header + low byte, repeated START + read header.
+//! Not modelled: SMBus, noise filters, tSYNC and rise times (the period is a few kernel
 //! clocks shorter than on hardware).
 use crate::component::*;
 /// Explicit external conditions, consumed by the controller's existing bit sampler.
@@ -23,6 +24,7 @@ enum I2cSt {
     Idle,
     /// receiving address byte (bits counted on SCL rising edges)
     Addr,
+    AddrLow,
     /// receiving data byte (slave receiver)
     Rx,
     /// transmitting data byte (slave transmitter)
@@ -74,6 +76,15 @@ enum Stall {
     Tc,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum AddressPhase {
+    #[default]
+    Normal,
+    Header,
+    Low,
+    ReadHeader,
+}
+
 /// Controller (master) state, stepped through `step_due` / `step` and SCL edges.
 #[derive(Clone, Debug, Default)]
 pub struct Master {
@@ -94,6 +105,7 @@ pub struct Master {
     byte: u32,
     /// current byte is the address
     addr: bool,
+    address_phase: AddressPhase,
     /// controller receiver (RD_WRN = 1)
     reading: bool,
     /// data bytes left of NBYTES (including the one shifting)
@@ -137,6 +149,7 @@ pub struct I2c {
     master_nack: bool,
     /// own address matched since the last START (STOPF only for our transactions)
     addressed: bool,
+    ten_matched: bool,
     /// received byte waiting for RXDR to be read (SCL stretched before its ACK)
     rx_hold: Option<u32>,
     pub log: Vec<(u64, String)>,
@@ -332,6 +345,8 @@ impl I2c {
                     // PE=0: software reset (flags, state machines; lines released)
                     self.isr = I2C_TXE;
                     self.st = I2cSt::Idle;
+                    self.ten_matched = false;
+                    self.addressed = false;
                     self.sda_low = false;
                     self.scl_low = false;
                     self.rx_hold = None;
@@ -488,6 +503,13 @@ impl I2c {
         self.isr &= !(I2C_TC | I2C_NACKF);
         let m = &mut self.m;
         m.reading = self.cr2 & (1 << 10) != 0;
+        m.address_phase = if self.cr2 & (1 << 11) == 0 {
+            AddressPhase::Normal
+        } else if m.reading && self.cr2 & (1 << 12) != 0 {
+            AddressPhase::ReadHeader
+        } else {
+            AddressPhase::Header
+        };
         m.left = (self.cr2 >> 16) & 0xff;
         m.stall = Stall::None;
         m.pending = None;
@@ -604,7 +626,14 @@ impl I2c {
                 self.cr2 &= !CR2_START; // START cleared when the address is sent (RM)
                 self.m.addr = true;
                 self.m.bit = 0;
-                self.m.byte = ((self.cr2 & 0xfe) | ((self.cr2 >> 10) & 1)) & 0xff;
+                self.m.byte = match self.m.address_phase {
+                    AddressPhase::Normal => (self.cr2 & 0xfe) | u32::from(self.m.reading),
+                    AddressPhase::Header | AddressPhase::ReadHeader => {
+                        0xf0 | ((self.cr2 >> 7) & 6)
+                            | u32::from(self.m.address_phase == AddressPhase::ReadHeader)
+                    }
+                    AddressPhase::Low => unreachable!(),
+                };
                 self.m.phase = MPhase::SetSda;
                 self.m.next = self.time.after(now, self.t_sdadel());
             }
@@ -754,6 +783,19 @@ impl I2c {
                 self.m_stop(now, false); // NACK: automatic STOP (RM 65.4.9)
                 return;
             }
+            if self.m.address_phase == AddressPhase::Header {
+                self.m.address_phase = AddressPhase::Low;
+                self.m.bit = 0;
+                self.m.byte = self.cr2 & 255;
+                self.m.phase = MPhase::SetSda;
+                self.m.next = self.time.after(now, self.t_sdadel());
+                return;
+            }
+            if self.m.address_phase == AddressPhase::Low && self.m.reading {
+                self.m.address_phase = AddressPhase::ReadHeader;
+                self.m_stop(now, true);
+                return;
+            }
             if self.m.left == 0 {
                 self.m_end_of_bytes(now);
             } else {
@@ -807,6 +849,7 @@ impl I2c {
                     self.log.push((now, "STOP".into()));
                 }
                 self.isr &= !I2C_BUSY;
+                self.ten_matched = false;
                 self.st = I2cSt::Idle;
                 self.addressed = false;
                 self.sda_low = false;
@@ -824,7 +867,7 @@ impl I2c {
         if scl {
             // rising SCL: sample
             match self.st {
-                I2cSt::Addr | I2cSt::Rx => {
+                I2cSt::Addr | I2cSt::AddrLow | I2cSt::Rx => {
                     self.shift = (self.shift << 1) | sda as u32;
                     self.nbits += 1;
                 }
@@ -836,11 +879,31 @@ impl I2c {
         }
         // falling SCL: drive
         match self.st {
-            I2cSt::Addr if self.nbits == 8 => {
-                let a = (self.shift >> 1) & 0x7f;
-                let read = self.shift & 1 != 0;
-                // our own address phase as controller is not a target match
-                if !self.m.active && self.own(a) {
+            I2cSt::Addr | I2cSt::AddrLow if self.nbits == 8 => {
+                let low = self.st == I2cSt::AddrLow;
+                let a = if low {
+                    0x78 | ((self.oar1 >> 8) & 3)
+                } else {
+                    (self.shift >> 1) & 127
+                };
+                let read = !low && self.shift & 1 != 0;
+                let ten = self.oar1 & 0x8400 == 0x8400 && !self.m.active;
+                let header = ten && a == 0x78 | ((self.oar1 >> 8) & 3);
+                let prior = self.ten_matched;
+                self.ten_matched = false;
+                if header && !low && !read {
+                    self.sda_low = true;
+                    self.st = I2cSt::Ack;
+                    self.ack_of = I2cSt::AddrLow;
+                    return;
+                }
+                let matched = if low {
+                    ten && self.shift & 255 == self.oar1 & 255
+                } else {
+                    self.own(a) || (header && read && prior)
+                };
+                if !self.m.active && matched {
+                    self.ten_matched = low || (header && prior);
                     self.addressed = true;
                     self.sda_low = true; // ACK
                     self.isr |= I2C_ADDR;
@@ -904,6 +967,11 @@ impl I2c {
                 // end of the 9th clock
                 self.sda_low = false;
                 match self.ack_of {
+                    I2cSt::AddrLow => {
+                        self.nbits = 0;
+                        self.shift = 0;
+                        self.st = I2cSt::AddrLow;
+                    }
                     I2cSt::Addr => {
                         self.nbits = 0;
                         self.shift = 0;
@@ -982,8 +1050,7 @@ impl MmioDevice for I2c {
         let v = super::access::payload(v?, o, a.width);
         let bits = match o & !3 {
             0 => v & (15 << 20),
-            4 => v & ((1 << 11) | (1 << 26)),
-            8 if v & (1 << 15) != 0 => v & (1 << 10),
+            4 => v & (1 << 26),
             20 => v,
             _ => 0,
         };

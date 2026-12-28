@@ -227,6 +227,7 @@ pub struct Core {
     pub(crate) boot_alias: Option<u64>,
     code_epoch: u64,
     code_identity: std::rc::Rc<()>,
+    pub(crate) xip: Option<(u64, std::rc::Rc<Vec<u8>>)>,
     readonly_data: Vec<(u64, u64)>,
     extra_ram: Option<RamBank>,
     pub(crate) vm: Vm,
@@ -247,7 +248,9 @@ impl crate::dma::DmaMemory for Core {
         let w = u64::from(width);
         if !matches!(width, 1 | 2 | 4)
             || !a.is_multiple_of(w)
-            || (!self.dma_ram_contains(a, w) && !self.flash_contains(a, w))
+            || (!self.dma_ram_contains(a, w)
+                && !self.flash_contains(a, w)
+                && !self.xip_contains(a, w))
         {
             return None;
         }
@@ -308,6 +311,7 @@ pub(crate) struct CoreSnapshot {
     pub(crate) boot_alias: Option<u64>,
     pub(crate) code_epoch: u64,
     code_identity: std::rc::Rc<()>,
+    pub(crate) xip: Option<(u64, std::rc::Rc<Vec<u8>>)>,
     pub(crate) memory: MemoryLayout,
     pub(crate) extra_ram: Option<RamBank>,
     pub(crate) register_count: usize,
@@ -322,6 +326,18 @@ impl Core {
         image: &[u8],
         extra_ram: Option<RamBank>,
         placement: ImagePlacement,
+    ) -> Result<Self, CoreError> {
+        Self::with_partitions(processors, memory, image, extra_ram, placement, &[], &[])
+    }
+    /// Contiguous banks share the load aperture but retain separate VM mappings.
+    pub(crate) fn with_partitions(
+        processors: &Path,
+        memory: MemoryLayout,
+        image: &[u8],
+        extra_ram: Option<RamBank>,
+        placement: ImagePlacement,
+        flash_sizes: &[u64],
+        ram_sizes: &[u64],
     ) -> Result<Self, CoreError> {
         let flash_end = memory.flash_base.checked_add(memory.flash_size);
         let ram_end = memory.ram_base.checked_add(memory.ram_size);
@@ -419,20 +435,41 @@ impl Core {
                 }),
             ],
         );
-        for (base, size, permissions, fill) in [
+        let mut regions = Vec::new();
+        for (mut base, total, sizes, permissions, fill) in [
             (
                 memory.flash_base,
                 memory.flash_size,
+                flash_sizes,
                 perm::READ | perm::EXEC,
                 0xff,
             ),
             (
                 memory.ram_base,
                 memory.ram_size,
+                ram_sizes,
                 perm::READ | perm::WRITE,
                 0,
             ),
         ] {
+            if sizes.is_empty() {
+                regions.push((base, total, permissions, fill));
+                continue;
+            }
+            let mut remaining = total;
+            for &size in sizes {
+                if size == 0 || size > remaining {
+                    return Err(CoreError::InvalidImage("invalid bank size"));
+                }
+                regions.push((base, size, permissions, fill));
+                remaining -= size;
+                base += size;
+            }
+            if remaining != 0 {
+                return Err(CoreError::InvalidImage("incomplete memory bank layout"));
+            }
+        }
+        for (base, size, permissions, fill) in regions {
             if !vm.cpu.mem.map_memory_len(
                 base,
                 size,
@@ -488,6 +525,7 @@ impl Core {
             code_epoch: 0,
             code_identity: Default::default(),
             readonly_data: Vec::new(),
+            xip: None,
             extra_ram,
             vm,
             event,
@@ -591,6 +629,7 @@ impl Core {
             boot_alias: self.boot_alias,
             code_epoch: self.code_epoch,
             code_identity: self.code_identity.clone(),
+            xip: self.xip.clone(),
             memory: self.memory,
             extra_ram: self.extra_ram,
             register_count: self.vm.cpu.arch.sleigh.num_registers(),
@@ -615,6 +654,7 @@ impl Core {
         let old_fp = self.fp_diag.enabled();
         self.fp_diag = snap.fp_diag.clone();
         self.vm.restore(&snap.vm);
+        self.xip = snap.xip.clone();
         self.bypass_fault_width = 0;
         self.sync_fp_helpers(old_fp);
         self.boot_alias = snap.boot_alias;
@@ -644,6 +684,53 @@ impl Core {
         self.vm.cpu.read_pc()
     }
     /// Factory data and the unimplemented system ROM are readable, not executable.
+    fn xip_contains(&self, address: u64, n: u64) -> bool {
+        self.xip
+            .as_ref()
+            .is_some_and(|(base, image)| contains(*base, image.len() as u64, address, n))
+    }
+    /// Project an immutable external code image into Icicle. Changes require a
+    /// complete translation barrier even when the same address is reused.
+    pub(crate) fn sync_xip(
+        &mut self,
+        base: u64,
+        image: Option<std::rc::Rc<Vec<u8>>>,
+    ) -> Result<bool, CoreError> {
+        match (&self.xip, &image) {
+            (None, None) => return Ok(false),
+            (Some((a, b)), Some(v)) if *a == base && std::rc::Rc::ptr_eq(b, v) => return Ok(false),
+            _ => {}
+        }
+        self.mark_code_modified();
+        let mem = &mut self.vm.cpu.mem;
+        if let Some((old, v)) = self.xip.take() {
+            if !mem.unmap_memory_len(old, v.len() as u64) {
+                return Err(CoreError::InvalidImage("cannot revoke XIP"));
+            }
+        }
+        if let Some(data) = image {
+            if !mem.map_memory_len(
+                base,
+                data.len() as u64,
+                Mapping {
+                    perm: perm::READ | perm::EXEC | perm::INIT,
+                    value: 255,
+                },
+            ) {
+                return Err(CoreError::InvalidImage("XIP aperture conflict"));
+            }
+            let page = mem.page_size() as usize;
+            for (i, bytes) in data.chunks(page).enumerate() {
+                if bytes.iter().any(|&b| b != 255) {
+                    let address = base + (page * i) as u64;
+                    mem.write_bytes(address, bytes, perm::NONE)
+                        .map_err(|error| CoreError::Memory { address, error })?;
+                }
+            }
+            self.xip = Some((base, data));
+        }
+        Ok(true)
+    }
     pub(crate) fn map_readonly(
         &mut self,
         base: u64,
@@ -892,6 +979,7 @@ impl Core {
     pub fn read_bytes<const N: usize>(&mut self, address: u64) -> Result<[u8; N], CoreError> {
         if !self.ram_contains(address, N as u64)
             && !self.flash_contains(address, N as u64)
+            && !self.xip_contains(address, N as u64)
             && !self
                 .readonly_data
                 .iter()
@@ -1303,6 +1391,7 @@ impl Core {
         }
         if !self.ram_contains(address, len_u64)
             && !self.flash_contains(address, len_u64)
+            && !self.xip_contains(address, len_u64)
             && !self
                 .readonly_data
                 .iter()

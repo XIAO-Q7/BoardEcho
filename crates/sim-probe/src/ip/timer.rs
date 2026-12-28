@@ -77,6 +77,10 @@ pub struct Timer {
     settled: u64,
     stored: BTreeMap<u32, u32>,
     clock_on: bool,
+    pub(crate) ug_ticks: u8,
+    // A software update transfers the preload now, but UIF crosses back later.
+    // Multiple writes can be in flight; SR clears only already-visible flags.
+    ug: std::collections::VecDeque<u64>,
     dreq: u32,
     pulses: Vec<u8>,
     last_ref: [bool; 4],
@@ -123,6 +127,8 @@ impl Timer {
             settled: 0,
             stored: BTreeMap::new(),
             clock_on: true,
+            ug_ticks: 0,
+            ug: Default::default(),
             dreq: 0,
             pulses: Vec::new(),
             last_ref: [false; 4],
@@ -247,6 +253,9 @@ impl Timer {
         }
         self.trigger_event(2);
         Effects::default()
+    }
+    pub(crate) fn posted_update(&self) -> Option<u64> {
+        self.clock_on.then(|| self.ug.back().copied()).flatten()
     }
     fn generate_update(&mut self, now: u64) -> Effects {
         let old = self.cnt_of(self.count);
@@ -483,7 +492,18 @@ impl MmioDevice for Timer {
             SR => self.sr &= value,
             EGR => {
                 let e = if value & 1 != 0 {
-                    self.generate_update(now)
+                    let prev = self.sr & 1;
+                    let e = self.generate_update(now);
+                    if self.ug_ticks != 0 && self.cr1 & (URS | UDIS) == 0 {
+                        self.sr = (self.sr & !1) | prev;
+                        let due = now.saturating_add(
+                            u64::from(self.params.clock_divider) * u64::from(self.ug_ticks),
+                        );
+                        if self.ug.back() != Some(&due) {
+                            self.ug.push_back(due);
+                        }
+                    }
+                    e
                 } else {
                     Effects::default()
                 };
@@ -565,11 +585,16 @@ impl Timed for Timer {
             .into_iter()
             .chain(output)
             .chain(self.ti_deadline())
+            .chain(self.ug.front().copied().filter(|_| self.clock_on))
             .min()
     }
     fn on_deadline(&mut self) -> Effects {
         let now = self.next_deadline().expect("scheduled deadline");
         self.settled = now;
+        while self.ug.front() == Some(&now) {
+            self.ug.pop_front();
+            self.sr |= 1;
+        }
         if self.counting() {
             let p = self.count % self.cycle();
             let ticks = self.event_ticks(p);
@@ -1076,6 +1101,7 @@ impl Resettable for Timer {
         self.smcr = 0;
         self.dier = 0;
         self.sr = 0;
+        self.ug.clear();
         self.psc = 0;
         self.active_psc = 0;
         self.arr = self.max();
@@ -1204,6 +1230,16 @@ impl Timer {
         self.sync(now);
         if self.clock_on != on {
             self.anchor = now;
+        }
+        for due in &mut self.ug {
+            let left = if self.clock_on {
+                due.saturating_sub(now)
+            } else {
+                *due
+            };
+            let ticks = (left.saturating_mul(u64::from(divider)))
+                .div_ceil(u64::from(self.params.clock_divider));
+            *due = if on { now.saturating_add(ticks) } else { ticks };
         }
         self.clock_on = on;
         self.params.clock_divider = divider;

@@ -35,6 +35,17 @@ pub(super) struct Smi {
 }
 impl Smi {
     pub fn new(control: u32, value: u16, now: u64) -> Self {
+        let half = match (control >> 2) & 7 {
+            0 => 21,
+            1 => 31,
+            2 => 8,
+            3 => 13,
+            _ => 51,
+        };
+        Self::with_divider(control, value, now, half * 2)
+    }
+    pub(super) fn with_divider(control: u32, value: u16, now: u64, divider: u64) -> Self {
+        let half = divider / 2;
         let mut bits = vec![Some(true); 32];
         let mut push = |value: u32, count: u32| {
             for i in (0..count).rev() {
@@ -52,13 +63,6 @@ impl Smi {
             push(2, 2);
             push(u32::from(value), 16);
         }
-        let half = match (control >> 2) & 7 {
-            0 => 21,
-            1 => 31,
-            2 => 8,
-            3 => 13,
-            _ => 51,
-        };
         Self {
             bits,
             cycle: 0,

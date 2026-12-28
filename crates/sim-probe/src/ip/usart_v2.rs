@@ -8,10 +8,12 @@
 //! * DMA requests (RM0456 66.5.20, FIFO disabled): TX while DMAT and TXE, RX while DMAR and RXNE.
 //! * HDSEL (single-wire half-duplex): transmitted frames are also received (internal loopback).
 use std::collections::VecDeque;
+mod wire;
 
 use crate::component::*;
 #[derive(Clone, Debug, Default)]
 pub struct Usart {
+    wire: Option<wire::Wire>,
     traffic: crate::monitor::Traffic,
     pub(crate) time: super::serial_time::SerialTime,
     pub cr1: u32,
@@ -92,6 +94,10 @@ impl Usart {
         self.bus_on = on;
         self.clk_mul = div;
         self.kernel_div = kernel;
+        if self.has_pins() {
+            self.wire_clock(now);
+            return;
+        }
         self.update_ack();
         if self.koff_stalled && kernel != Some(0.0) {
             self.koff_stalled = false;
@@ -102,7 +108,7 @@ impl Usart {
         std::mem::take(&mut self.log)
     }
     pub(crate) fn clock_transition_limited(&self, on: bool, div: u64, kernel: Option<f64>) -> bool {
-        (self.tx_pending.is_some() || self.idle_at.is_some())
+        (self.tx_pending.is_some() || self.idle_at.is_some() || self.wire_busy())
             && (self.bus_on != on || self.clk_mul != div || self.kernel_div != kernel)
     }
     pub fn enqueue_rx(&mut self, at: u64, byte: u8, flags: u32) -> Result<(), AccessError> {
@@ -142,6 +148,14 @@ impl Usart {
         std::mem::take(&mut self.tx_log)
     }
     pub fn dma_request(&self, port: u8) -> bool {
+        if self.has_pins()
+            && (self.kernel_div == Some(0.)
+                || self.brr == 0
+                || (port == 0 && !self.enabled_tx())
+                || (port == 1 && !self.enabled_rx()))
+        {
+            return false;
+        }
         self.bus_on
             && match port {
                 0 => self.cr3 & 128 != 0 && self.isr & ISR_TXE != 0,
@@ -198,6 +212,9 @@ impl Usart {
     }
 
     pub fn frame_cycles(&self) -> u64 {
+        if self.has_pins() {
+            return self.wire_period();
+        }
         self.bit_cycles().saturating_mul(self.frame_bits())
     }
 
@@ -207,6 +224,14 @@ impl Usart {
     }
 
     pub fn irq_level(&self) -> bool {
+        if self.has_pins() {
+            if !self.bus_on || self.cr1 & CR1_UE == 0 {
+                return false;
+            }
+            if self.fifo_irq() {
+                return true;
+            }
+        }
         let c = self.cr1;
         let i = self.isr;
         (c & CR1_TXEIE != 0 && i & ISR_TXE != 0)
@@ -231,7 +256,10 @@ impl Usart {
     /// TEACK / REACK: UE and TE / RE taken into account -- by the kernel clock domain, so not
     /// while the selected kernel clock is off (measured, m2_clk usart_hsi_off).
     fn update_ack(&mut self) {
-        let (v, k) = (self.cr1, self.kernel_div != Some(0.0));
+        let (v, k) = (
+            self.cr1,
+            self.kernel_div != Some(0.0) && (!self.has_pins() || self.bus_on),
+        );
         if k && v & CR1_UE != 0 && v & CR1_TE != 0 {
             self.isr |= ISR_TEACK
         } else {
@@ -261,6 +289,9 @@ impl Usart {
     }
 
     pub fn read_rdr(&mut self) -> u32 {
+        if self.has_pins() {
+            return self.pop_word();
+        }
         self.isr &= !ISR_RXNE;
         self.rdr
     }
@@ -269,6 +300,9 @@ impl Usart {
     /// completed transmission in this step (for the console).
     pub fn run_to(&mut self, now: u64) -> Vec<u8> {
         let mut out = vec![];
+        if self.has_pins() {
+            self.step_wire(now);
+        }
         while let Some(t) = self.tx_done_at {
             if t > now {
                 break;
@@ -299,6 +333,12 @@ impl Usart {
             if !self.enabled_rx() {
                 continue; // line driven while receiver disabled: byte lost (not an error)
             }
+            if self.has_pins() {
+                if self.bus_on && self.kernel_div != Some(0.) {
+                    self.receive_word(t, b.into(), flags);
+                }
+                continue;
+            }
             if self.isr & ISR_RXNE != 0 {
                 // the shift register content is dropped: ORE only (FE/NE belong to the lost byte)
                 self.isr |= ISR_ORE;
@@ -311,6 +351,9 @@ impl Usart {
             self.rx_bytes += 1;
             self.idle_at = self.time.after(t, self.frame_cycles());
         }
+        if self.has_pins() {
+            return out;
+        }
         if let Some(t) = self.idle_at {
             if t <= now {
                 self.isr |= ISR_IDLE;
@@ -321,6 +364,13 @@ impl Usart {
     }
 
     pub fn next_change(&self) -> Option<u64> {
+        if self.has_pins() {
+            return self
+                .wire_due()
+                .into_iter()
+                .chain(self.rx_queue.front().map(|x| x.0))
+                .min();
+        }
         [
             self.tx_done_at,
             self.rx_queue.front().map(|x| x.0),
@@ -362,6 +412,10 @@ impl MmioDevice for Usart {
             return Ok(Effects::default());
         }
         let v = super::access::payload(v, o, a.width);
+        if self.has_pins() {
+            self.wire_write(o, v, a);
+            return Ok(Effects::default());
+        }
         match o & !3 {
             0 => self.write_cr1(v),
             4 => self.cr2 = v,
@@ -398,6 +452,16 @@ impl MmioDevice for Usart {
         if self.last_limit.is_some() {
             return self.last_limit;
         }
+        if self.has_pins() {
+            let bits = match o & !3 {
+                0 => v & !0xf00097fd,
+                4 => v & !0x3000,
+                8 => v & !0xfe8018c1,
+                24 => v & !24,
+                _ => 0,
+            };
+            return (bits != 0).then_some(AccessLimitation::BitsNotModeled { bits });
+        }
         let bits = match o & !3 {
             0 => {
                 v & ((1 << 1)
@@ -432,6 +496,7 @@ impl Resettable for Usart {
         let (on, div, k) = (self.bus_on, self.clk_mul, self.kernel_div);
         *self = Self {
             lpuart: self.lpuart,
+            wire: self.wire.as_ref().map(|_| wire::Wire::default()),
             ..Self::new()
         };
         self.now = now;

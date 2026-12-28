@@ -13,6 +13,8 @@ pub trait DmaMemory {
 }
 
 #[cfg(test)]
+mod pacing;
+#[cfg(test)]
 mod retirement_tests {
     use super::*;
     struct Unmapped;
@@ -53,7 +55,9 @@ mod retirement_tests {
         assert!(transfers.iter().all(|e| e.position == 1), "{transfers:?}");
     }
 }
-#[derive(Clone, Copy, Debug)]
+mod bus;
+pub(crate) use bus::DmaBus;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BusTransaction {
     Gpdma(Transaction),
     DmaF4(Transaction),
@@ -77,78 +81,65 @@ impl Machine {
             Component::AesU5(m) => m.dma_request(port),
             Component::HashU5(m) => m.dma_request(),
             Component::I2cV1(m) => m.dma_request(port),
+            Component::Cordic(d) => d.dma_request(port),
+            Component::Fmac(d) => d.dma_request(port),
+            Component::Dac(d) => d.dma_request(port),
             Component::Adc(a) => a.dma_request(),
             Component::AdcF4(a) => a.dma_request(),
             Component::Lptim(t) => t.dma_request(port),
             Component::Timer(t) => t.dma_request(port),
             Component::Usart(u) => u.dma_request(port),
             Component::SpiV1(s) => s.dma_request(port),
+            Component::OctoSpi(s) => s.dma_request(),
             Component::SpiV2(s) => s.dma_request(port),
             Component::I2c(m) => m.dma_request(port),
             Component::UsartV2(m) => m.dma_request(port),
             _ => false,
         }
     }
-    fn next_dma(&self) -> Option<(ComponentId, BusTransaction)> {
-        if self.dma_throttle.is_some() {
+    fn plan_controller(&self, id: ComponentId) -> Option<BusTransaction> {
+        let i = id.0;
+        if !self.domains.enabled[i] || self.domains.held[i] {
             return None;
         }
-        for &ComponentId(i) in &self.domains.controllers {
-            let c = &self.components[i];
-            if let Component::Eth(eth) = c {
-                if self.domains.enabled[i] && !self.domains.held[i] {
-                    if let Some(op) = eth.dma_plan() {
-                        return Some((ComponentId(i), BusTransaction::Ethernet(op)));
-                    }
+        let c = &self.components[i];
+        if let Component::Eth(eth) = c {
+            return eth.dma_plan().map(BusTransaction::Ethernet);
+        }
+        if let Component::Dma2d(d) = c {
+            return d.dma_plan().map(BusTransaction::Dma2d);
+        }
+        if let Component::DmaF4(d) = c {
+            if !d.active() {
+                return None;
+            }
+            let mut levels = [false; 64];
+            for &(controller, req, source, port) in &self.domains.dma {
+                if controller.0 == i && d.listens(req) {
+                    levels[usize::from(req)] = self.request_level(source, port);
                 }
             }
-            if let Component::Dma2d(d) = c {
-                if self.domains.enabled[i] && !self.domains.held[i] {
-                    if let Some(op) = d.dma_plan() {
-                        return Some((ComponentId(i), BusTransaction::Dma2d(op)));
-                    }
+            if let Some(p) = d.plan(&levels) {
+                return Some(BusTransaction::DmaF4(p));
+            }
+        }
+        if let Component::Gpdma(d) = c {
+            if !d.active() {
+                return None;
+            }
+            let mut levels = [false; 136];
+            for &(controller, req, source, port) in &self.domains.dma {
+                if controller.0 == i {
+                    levels[usize::from(req)] = self.request_level(source, port);
                 }
             }
-            if let Component::DmaF4(d) = c {
-                if !d.active() {
-                    continue;
-                }
-                let mut levels = [false; 64];
-                for &(controller, req, source, port) in &self.domains.dma {
-                    if controller.0 == i && d.listens(req) {
-                        levels[usize::from(req)] = self.request_level(source, port);
-                    }
-                }
-                if let Some(p) = d.plan(&levels) {
-                    return Some((ComponentId(i), BusTransaction::DmaF4(p)));
-                }
-            }
-            if let Component::Gpdma(d) = c {
-                if !self.domains.enabled[i] || self.domains.held[i] {
-                    continue;
-                }
-                let mut levels = [false; 128];
-                for &(controller, req, source, port) in &self.domains.dma {
-                    if controller.0 == i {
-                        levels[usize::from(req)] = self.request_level(source, port);
-                    }
-                }
-                if let Some(p) = d.plan(&levels) {
-                    return Some((ComponentId(i), BusTransaction::Gpdma(p)));
-                }
+            if let Some(p) = d.plan(&levels) {
+                return Some(BusTransaction::Gpdma(p));
             }
         }
         None
     }
     fn dma_step(&mut self, id: ComponentId, transaction: BusTransaction, mem: &mut dyn DmaMemory) {
-        if self.dma_position != self.now {
-            self.dma_units = 0;
-            self.dma_position = self.now;
-        }
-        self.dma_units += 1;
-        if self.dma_units >= 1 << 20 {
-            self.dma_throttle = self.now.checked_add(1);
-        }
         let width = |w| match w {
             1 => Width::Byte,
             2 => Width::Half,
@@ -183,7 +174,7 @@ impl Machine {
                     self.write(u64::from(address), value, width(w))
                         .map(|_| 0)
                         .map_err(|_| ())
-                } else if mem.write(address, w, value) {
+                } else if !self.sram_protected(address, w) && mem.write(address, w, value) {
                     ram_written = Some((address, u32::from(w)));
                     Ok(0)
                 } else {
@@ -285,7 +276,7 @@ impl Machine {
                 return Ok(used);
             }
             if self.pending_count() == 0 && self.cpu_settle_at.is_none() {
-                if let Some((id, p)) = self.next_dma() {
+                if let Some(grant) = self.next_dma() {
                     if used == budget {
                         return Err(Error::BudgetExceeded {
                             position: self.now,
@@ -293,11 +284,11 @@ impl Machine {
                             pending: 1,
                         });
                     }
-                    self.dma_step(id, p, mem);
+                    self.service_grant(grant, mem);
                     used += 1;
                     continue;
                 }
-                if self.accel.spi_batch && budget - used >= 2 {
+                if self.dma_bus.next.is_none() && self.accel.spi_batch && budget - used >= 2 {
                     let fast = self.drain_batched_spi_until(target, budget - used);
                     if fast > 0 {
                         used += fast;
@@ -328,8 +319,11 @@ impl Machine {
                 }
                 Err(e) => return Err(e),
             }
+            // Yield at memory visibility, before servicing the next DMA grant.
+            if self.flash_due || self.ram_clear != 0 {
+                return Ok(used);
+            }
             if self.now == target && self.next_dma().is_none() {
-                self.prefetch_dma(mem);
                 return Ok(used);
             }
         }
@@ -339,7 +333,7 @@ impl Machine {
     /// operation. All but the latter appear in earliest_deadline(). Decline
     /// every armed DMA stream/channel (including one stalled waiting for a request).
     pub(crate) fn spin_bus_quiet(&self) -> bool {
-        self.dma_throttle.is_none()
+        self.dma_bus.next.is_none()
             && self.reset_request.is_none()
             && !self.dma_pending()
             && self
@@ -354,53 +348,9 @@ impl Machine {
                     _ => false,
                 })
     }
-    /// Like `spin_bus_quiet()`, but when `spi_batch + dma_batch` is active, also permits
-    /// memory-to-SPI inline GPDMA channels that cannot mutate SRAM, returning the earliest
-    /// cycle at which any active GPDMA status/prefetch boundary may fire.
+    // An active transfer must reach each real grant even in a certified polling loop.
     pub(crate) fn spin_bus_quiet_until(&self) -> Option<u64> {
-        if self.spin_bus_quiet() {
-            return Some(u64::MAX);
-        }
-        if !self.accel.spi_batch
-            || !self.accel.dma_batch
-            || self.dma_throttle.is_some()
-            || self.reset_request.is_some()
-            || self.dma_pending()
-        {
-            return None;
-        }
-        let mut earliest = u64::MAX;
-        for &ctrl in &self.domains.controllers {
-            match &self.components[ctrl.0] {
-                Component::Eth(_) => {}
-                Component::DmaF4(d) if !d.active() => {}
-                Component::Dma2d(d) if d.is_idle() => {}
-                Component::Gpdma(d) => {
-                    if !d.active() {
-                        continue;
-                    }
-                    if !self.domains.enabled[ctrl.0] || self.domains.held[ctrl.0] {
-                        return None;
-                    }
-                    let pace_for = |req: u8, dar: u32| -> Option<(u32, u64)> {
-                        let (dest_id, _) = self.addresses.resolve_access(u64::from(dar), 1)?;
-                        for &(c, r, src, port) in &self.domains.dma {
-                            if c == ctrl && r == req && src == dest_id && port == 0 {
-                                if !self.spi_batch_eligible(src) {
-                                    return None;
-                                }
-                                return self.components[src.0].spi_dma_pace(0);
-                            }
-                        }
-                        None
-                    };
-                    let q = d.spin_quiet_until(self.now, &pace_for)?;
-                    earliest = earliest.min(q);
-                }
-                _ => return None,
-            }
-        }
-        Some(earliest)
+        self.spin_bus_quiet().then_some(u64::MAX)
     }
     pub(crate) fn dma_pending(&self) -> bool {
         self.next_dma().is_some()

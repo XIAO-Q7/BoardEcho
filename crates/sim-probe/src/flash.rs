@@ -24,6 +24,7 @@ impl Component {
     pub(crate) fn flash_mut(&mut self) -> Option<&mut dyn Controller> {
         match self {
             Self::FlashF4(f) => Some(f.as_mut()),
+            Self::FlashH5(f) => Some(f.as_mut()),
             Self::FlashU5(f) => Some(f.as_mut()),
             _ => None,
         }
@@ -35,6 +36,7 @@ impl Machine {
             .iter()
             .enumerate()
             .filter_map(|(i, c)| match c {
+                Component::FlashH5(f) => Some((ComponentId(i), f.base)),
                 Component::FlashU5(f) => Some((ComponentId(i), f.base)),
                 Component::FlashF4(f) => Some((ComponentId(i), f.base)),
                 _ => None,
@@ -59,6 +61,7 @@ impl Machine {
         Ok(())
     }
     pub(crate) fn take_flash_operations(&mut self) -> Vec<(ComponentId, FlashOperation)> {
+        self.flash_due = false;
         let mut out = Vec::new();
         for (i, c) in self.components.iter_mut().enumerate() {
             if let Some(f) = c.flash_mut() {
@@ -120,4 +123,5 @@ macro_rules! flash_controller {
     };
 }
 flash_controller!(crate::ip::flash_f4::FlashF4);
+flash_controller!(crate::ip::flash_h5::FlashH5);
 flash_controller!(crate::ip::flash_u5::FlashU5);

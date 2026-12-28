@@ -286,6 +286,7 @@ impl CortexM {
         self.faults = Default::default();
         let mut reset = Nvic::with_lines(lines)?;
         reset.set_cpuid(self.nvic.borrow().system.cpuid);
+        reset.system.features = self.nvic.borrow().system.features;
         reset.system.mpu = self.nvic.borrow().mpu().reset_copy();
         *self.nvic.borrow_mut() = reset;
         write_named(&mut core.vm.cpu, PRIMASK, 0);

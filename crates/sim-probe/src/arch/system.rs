@@ -1,11 +1,20 @@
 //! Core-owned SCS timing and exception arbitration. No Machine or process globals.
 use super::{ArchError, IrqState, Nvic};
+/// Read-only implementation registers, independent of CPUID overrides.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CoreFeatures {
+    pub systick_calib: u32,
+    pub pfr: [u32; 2],
+    pub mvfr: [u32; 3],
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct System {
     pub actlr: u32,
     pub afsr: u32,
     pub dfsr: u32,
     pub cpuid: u32,
+    pub features: Option<CoreFeatures>,
     pub mpu: super::mpu::MpuState,
     pub mmfar: u32,
     pub fpdscr: u32,
@@ -24,6 +33,7 @@ pub(super) struct System {
     pub reload: u32,
     pub current: u32,
     pub tick_at: u64,
+    gated: bool,
     pub demcr: u32,
     pub dwt: u32,
     pub cycles: u32,
@@ -41,6 +51,7 @@ impl Default for System {
             dfsr: 0,
             afsr: 0,
             cpuid: 0x410fc241,
+            features: None,
             vtor: 0x08000000,
             active: vec![],
             exceptions: [IrqState {
@@ -58,6 +69,7 @@ impl Default for System {
             reload: 0,
             current: 0,
             tick_at: 0,
+            gated: false,
             demcr: 0,
             dwt: 0x40000000,
             cycles: 0,
@@ -67,6 +79,9 @@ impl Default for System {
     }
 }
 impl Nvic {
+    pub(crate) fn set_features(&mut self, features: CoreFeatures) {
+        self.system.features = Some(features);
+    }
     pub(crate) fn set_cpuid(&mut self, id: u32) {
         self.system.cpuid = id;
         self.system.mpu.select(id);
@@ -195,7 +210,16 @@ impl Nvic {
     pub fn current_exception(&self) -> usize {
         *self.system.active.last().unwrap_or(&0)
     }
+    pub(crate) fn deep_requested(&self) -> bool {
+        self.system.scr & 4 != 0
+    }
+    pub(crate) fn gate_core(&mut self, stop: bool) {
+        self.system.gated = stop;
+    }
     pub fn next_deadline(&self) -> Option<u64> {
+        if self.system.gated {
+            return None;
+        }
         let s = &self.system;
         if s.csr & 1 == 0 || s.reload == 0 {
             return None;
@@ -211,6 +235,11 @@ impl Nvic {
     pub fn advance_to(&mut self, now: u64) {
         let s = &mut self.system;
         assert!(now >= s.now);
+        if s.gated {
+            s.tick_at = s.tick_at.saturating_add(now - s.now);
+            s.now = now;
+            return;
+        }
         if s.demcr & (1 << 24) != 0 && s.dwt & 1 != 0 {
             s.cycles = s.cycles.wrapping_add((now - s.now) as u32);
         }
@@ -263,7 +292,9 @@ impl Nvic {
             0xe000e010 => s.csr,
             0xe000e014 => s.reload,
             0xe000e018 => s.current,
-            0xe000e01c => 0x40000000,
+            0xe000e01c => s.features.map_or(0x40000000, |f| f.systick_calib),
+            0xe000ed40..=0xe000ed44 => s.features?.pfr[((o - 0xe000ed40) / 4) as usize],
+            0xe000ef40..=0xe000ef48 => s.features?.mvfr[((o - 0xe000ef40) / 4) as usize],
             0xe000ed00 => s.cpuid,
             0xe000ed04 => {
                 self.current_exception() as u32

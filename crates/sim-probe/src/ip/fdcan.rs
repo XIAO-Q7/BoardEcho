@@ -1,4 +1,4 @@
-//! STM32U585 M_CAN. Register and Message RAM accesses share one APB region.
+//! STM32 M_CAN. Logical RAM offset 0x800; address map can split control and RAM.
 //! RAM offsets below are word indices, fixed by the STM32 integration.
 use super::{access, serial_time::SerialTime};
 use crate::{
@@ -139,6 +139,11 @@ pub struct FdCan {
     order: Vec<usize>,
     put: usize,
     flight: Option<Flight>,
+    pub(crate) require_ack: bool,
+    held: bool,
+    tec: u16,
+    acknowledged: bool,
+    collision: bool,
     packets: Vec<CanPacket>,
     bus_on: bool,
     ratio: f64, // HCLK / kernel clock, zero while either clock is stopped
@@ -170,6 +175,11 @@ impl Default for FdCan {
             order: Vec::new(),
             put: 0,
             flight: None,
+            require_ack: false,
+            held: false,
+            tec: 0,
+            acknowledged: false,
+            collision: false,
             packets: Vec::new(),
             bus_on: false,
             ratio: 0.0,
@@ -180,6 +190,95 @@ impl Default for FdCan {
     }
 }
 impl FdCan {
+    pub(crate) fn contender(&self) -> Option<(u64, (u32, bool, u32, bool))> {
+        let f = self.flight.as_ref()?;
+        if self.loopback() || self.ratio == 0. {
+            return None;
+        }
+        let id = f.frame.id();
+        let ext = f.frame.extended();
+        Some((
+            f.epoch,
+            (
+                if ext { id >> 18 } else { id },
+                ext,
+                if ext { id & 0x3ffff } else { 0 },
+                f.frame.rtr(),
+            ),
+        ))
+    }
+    pub(crate) fn defer(&mut self, hold: bool, now: u64) {
+        if self.held && !hold && self.ratio > 0. {
+            self.flight = None;
+            self.start(now);
+        }
+        self.held = hold;
+    }
+    pub(crate) fn offered(&self) -> Option<(CanFrame, f64)> {
+        let f = self.flight.as_ref()?;
+        if self.held || self.loopback() || self.ratio == 0. {
+            return None;
+        }
+        Some((
+            f.frame.clone(),
+            self.ratio * f64::from(self.nominal_ticks()),
+        ))
+    }
+    pub(crate) fn compatible(&self, frame: &CanFrame, period: f64) -> Option<bool> {
+        if !self.bus_on
+            || self.ratio == 0.
+            || self.loopback()
+            || self.reg[CCCR] & INIT != 0
+            || frame.is_fd() && self.reg[CCCR] & FDOE == 0
+            || (self.ratio * f64::from(self.nominal_ticks()) - period).abs() > period * 0.01
+        {
+            return None;
+        }
+        Some(self.reg[CCCR] & MON == 0)
+    }
+    pub(crate) fn pending_frame(&self) -> Option<&CanFrame> {
+        self.flight.as_ref().map(|f| &f.frame)
+    }
+    pub(crate) fn bus_result(&mut self, ack: bool, conflict: bool) {
+        self.acknowledged = ack;
+        self.collision = conflict;
+    }
+    pub(crate) fn finish_co_transmission(&mut self, now: u64) {
+        // The shared bus produces one packet, even if several controllers
+        // transmit identical bits and another station acknowledges it.
+        self.held = false;
+        if let Some(f) = &mut self.flight {
+            f.deadline = Some(now);
+            self.finish(now, false);
+        }
+    }
+    fn update_errors(&mut self) {
+        let state = (u32::from(self.tec >= 96) << 6)
+            | (u32::from(self.tec >= 128) << 5)
+            | (u32::from(self.tec >= 256) << 7);
+        self.reg[IR] |= ((self.reg[PSR] ^ state) & 0xe0) << 12;
+        self.reg[PSR] = (self.reg[PSR] & !0xe0) | state;
+        self.reg[ECR] = (self.reg[ECR] & !255) | u32::from(self.tec.min(255));
+    }
+    fn transmit_error(&mut self, now: u64, slot: usize, conflict: bool) {
+        self.reg[IR] |= 1 << 21;
+        self.reg[PSR] = (self.reg[PSR] & !7) | if conflict { 4 } else { 3 };
+        // Error passive ACK exception: an isolated transmitter must not
+        // reach bus-off solely by not receiving any ACK.
+        if conflict || self.tec < 128 {
+            self.tec = (self.tec + 8).min(256);
+        }
+        self.update_errors();
+        if self.tec >= 256 {
+            self.reg[CCCR] |= INIT;
+            return;
+        }
+        if self.reg[CCCR] & 64 != 0 {
+            self.cancel(1 << slot, now);
+        } else {
+            self.start(now);
+        }
+    }
     pub fn irq_port(&self, port: u8) -> bool {
         port < 2
             && self.reg[ILE] & (1 << port) != 0
@@ -687,11 +786,32 @@ impl MmioDevice for FdCan {
 }
 impl Timed for FdCan {
     fn next_deadline(&self) -> Option<u64> {
+        if self.held {
+            return None;
+        }
         self.flight.as_ref()?.deadline
     }
     fn on_deadline(&mut self) -> Effects {
         if let Some(now) = self.next_deadline() {
+            self.finish(now, true);
+        }
+        Effects::default()
+    }
+}
+impl FdCan {
+    fn finish(&mut self, now: u64, emit: bool) {
+        if self.flight.is_some() {
             let f = self.flight.take().unwrap();
+            let ack = std::mem::take(&mut self.acknowledged);
+            let conflict = std::mem::take(&mut self.collision);
+            if self.require_ack && !self.loopback() && !ack {
+                self.transmit_error(now, f.slot, conflict);
+                return;
+            }
+            if self.tec > 0 {
+                self.tec -= 1;
+                self.update_errors();
+            }
             self.retire(f.slot);
             let bit = 1 << f.slot;
             self.reg[TXBTO] |= bit;
@@ -705,7 +825,7 @@ impl Timed for FdCan {
             if self.loopback() {
                 self.receive(&f.frame, f.stamp);
             }
-            if self.reg[CCCR] & MON == 0 {
+            if emit && self.reg[CCCR] & MON == 0 {
                 self.packets.push(CanPacket {
                     position: now,
                     frame: f.frame,
@@ -713,12 +833,12 @@ impl Timed for FdCan {
             }
             self.start(now);
         }
-        Effects::default()
     }
 }
 impl Resettable for FdCan {
     fn reset(&mut self, now: u64) {
         *self = Self {
+            require_ack: self.require_ack,
             bus_on: self.bus_on,
             ratio: self.ratio,
             stamp_epoch: now,

@@ -1,17 +1,30 @@
 //! Phase 7 acceleration paths: batched SPI master stepping, GPDMA source prefetch/inline
 //! service, and DMA source-buffer race tracking.
 use crate::{
-    component::{ComponentId, Timed, Width},
+    component::{ComponentId, Timed},
     diagnostics::{SoftWarningKind, WarningSource},
-    dma::DmaMemory,
     fabric::pinmux::{BatchedSpiPin, FastSpiTarget},
-    ip::{component::Component, gpdma::InlineAction},
+    ip::component::Component,
     EventKind, Machine,
 };
 
 impl Machine {
+    // Do not defer pin edges across a DMA request. An enabled channel may
+    // become eligible on any one of those edges, not just at frame end.
+    fn dma_requires_edges(&self) -> bool {
+        self.dma_bus.next.is_some()
+            || self
+                .domains
+                .controllers
+                .iter()
+                .any(|id| match &self.components[id.0] {
+                    Component::Gpdma(d) => d.active(),
+                    Component::DmaF4(d) => d.active(),
+                    _ => false,
+                })
+    }
     fn ensure_spi_batch_cache(&mut self, id: ComponentId) -> bool {
-        if !self.accel.spi_batch || !self.components[id.0].is_spi() {
+        if !self.accel.spi_batch || !self.components[id.0].is_spi() || self.dma_requires_edges() {
             return false;
         }
         if self.spi_batch_cache[id.0].0 != self.topology_gen {
@@ -29,7 +42,11 @@ impl Machine {
     }
 
     pub(crate) fn spi_fast_eligible(&self, id: ComponentId) -> bool {
-        if !self.accel.spi_batch || !self.transaction_spi() || !self.components[id.0].is_spi() {
+        if !self.accel.spi_batch
+            || self.dma_requires_edges()
+            || !self.transaction_spi()
+            || !self.components[id.0].is_spi()
+        {
             return false;
         }
         if self.spi_fast_cache[id.0].0 == self.topology_gen {
@@ -58,7 +75,7 @@ impl Machine {
     }
 
     pub(crate) fn spi_batch_eligible(&self, id: ComponentId) -> bool {
-        if !self.accel.spi_batch || !self.components[id.0].is_spi() {
+        if !self.accel.spi_batch || !self.components[id.0].is_spi() || self.dma_requires_edges() {
             return false;
         }
         if self.spi_batch_cache[id.0].0 == self.topology_gen {
@@ -68,36 +85,6 @@ impl Machine {
                 .spi_batch_pins(id, &self.components, &self.board)
                 .is_some()
         }
-    }
-
-    fn dma_quiet_for(&self, spi_id: ComponentId, port: u8) -> Option<u64> {
-        if !self.accel.dma_batch || self.dma_throttle.is_some() {
-            return None;
-        }
-        let (slack, per_beat) = self.components[spi_id.0].spi_dma_pace(port)?;
-        let dest = |addr: u32| {
-            self.addresses
-                .resolve_access(u64::from(addr), 1)
-                .is_some_and(|(cid, _)| cid == spi_id)
-        };
-        let mut earliest = u64::MAX;
-        for &(ctrl, req, src, p) in &self.domains.dma {
-            if src != spi_id || p != port {
-                continue;
-            }
-            if !self.domains.enabled[ctrl.0] || self.domains.held[ctrl.0] {
-                continue;
-            }
-            // F4 streams use split bus transactions, never the GPDMA prefetch path.
-            if matches!(&self.components[ctrl.0], Component::DmaF4(d) if d.listens(req)) {
-                return None;
-            }
-            if let Component::Gpdma(d) = &self.components[ctrl.0] {
-                let q = d.quiet_until(req, self.now, slack, per_beat, &dest)?;
-                earliest = earliest.min(q);
-            }
-        }
-        Some(earliest)
     }
 
     /// Earliest deadline that requires stopping CPU execution (lazy bound for batched SPI/DMA).
@@ -116,14 +103,7 @@ impl Machine {
             if self.spi_batch_eligible(id) {
                 consider(comp.spi_step_due_lazy());
                 for port in 0..=1u8 {
-                    if let Some(r) = comp.spi_dma_request_due(port) {
-                        let t = match self.dma_quiet_for(id, port) {
-                            Some(u64::MAX) => continue,
-                            Some(q) => q.max(r),
-                            None => r,
-                        };
-                        consider(Some(t));
-                    }
+                    consider(comp.spi_dma_request_due(port));
                 }
             } else {
                 consider(comp.next_deadline());
@@ -196,7 +176,7 @@ impl Machine {
                 });
             }
         }
-        let mut changed = self.refresh_irqs(id);
+        let changed = self.refresh_irqs(id);
         let hz = self.clock_hz();
         let mut pin_changes = std::mem::take(&mut self.spi_pin_scratch);
         let mut part_effects = std::mem::take(&mut self.spi_part_scratch);
@@ -219,253 +199,7 @@ impl Machine {
         }
         self.spi_pin_scratch = pin_changes;
         self.spi_part_scratch = part_effects;
-        if self.accel.dma_batch
-            && !self.domains.controllers.is_empty()
-            && self.spi_has_any_dma_request(id)
-            && self.dma_inline(id)
-        {
-            changed = true;
-        }
         changed
-    }
-
-    /// Serve eligible memory-to-peripheral GPDMA channels inline using prefetched source bytes.
-    /// Returns true if any controller IRQ level changed.
-    pub(crate) fn dma_inline(&mut self, spi_id: ComponentId) -> bool {
-        if !self.accel.dma_batch
-            || self.dma_throttle.is_some()
-            || self.domains.controllers.is_empty()
-        {
-            return false;
-        }
-        let was_cpu = self.cpu_active;
-        self.cpu_active = false;
-        let mut irq_changed = false;
-        let route_count = self.domains.dma.len();
-        for idx in 0..route_count {
-            let (ctrl, req, src, port) = self.domains.dma[idx];
-            if src != spi_id || !self.domains.enabled[ctrl.0] || self.domains.held[ctrl.0] {
-                continue;
-            }
-            while self.request_level(spi_id, port) && self.dma_throttle.is_none() {
-                let action = {
-                    let dest = |addr: u32| {
-                        self.addresses
-                            .resolve_access(u64::from(addr), 1)
-                            .is_some_and(|(cid, _)| cid == spi_id)
-                    };
-                    let Component::Gpdma(d) = &self.components[ctrl.0] else {
-                        break;
-                    };
-                    d.plan_inline(req, &dest)
-                };
-                let Some(action) = action else {
-                    break;
-                };
-                if self.dma_position != self.now {
-                    self.dma_units = 0;
-                    self.dma_position = self.now;
-                }
-                self.dma_units += 1;
-                if self.dma_units >= 1 << 20 {
-                    self.dma_throttle = self.now.checked_add(1);
-                }
-                match action {
-                    InlineAction::ReadFromPrefetch { transaction, value } => {
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let _ = d.commit(transaction, Ok(value));
-                        self.record(EventKind::Dma {
-                            controller: ctrl,
-                            channel: transaction.channel as u8,
-                            operation: transaction.operation,
-                            success: true,
-                        });
-                    }
-                    InlineAction::Write { transaction } => {
-                        let crate::ip::gpdma::DmaOperation::Write {
-                            address,
-                            width,
-                            value,
-                        } = transaction.operation
-                        else {
-                            unreachable!()
-                        };
-                        let w = match width {
-                            1 => Width::Byte,
-                            2 => Width::Half,
-                            4 => Width::Word,
-                            _ => unreachable!(),
-                        };
-                        let res = self
-                            .write(u64::from(address), value, w)
-                            .map(|_| 0)
-                            .map_err(|_| ());
-                        if !self.pending.is_empty() {
-                            let _ = self.advance_to(self.now, 64);
-                        }
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let e = d.commit(transaction, res);
-                        if e.done == Some(req) {
-                            if let Component::SpiV1(s) = &mut self.components[spi_id.0] {
-                                s.dma_done(port);
-                            }
-                        }
-                        self.record(EventKind::Dma {
-                            controller: ctrl,
-                            channel: transaction.channel as u8,
-                            operation: transaction.operation,
-                            success: res.is_ok(),
-                        });
-                    }
-                    InlineAction::Boundary { transaction } => {
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let e = d.commit(transaction, Ok(0));
-                        if e.done == Some(req) {
-                            if let Component::SpiV1(s) = &mut self.components[spi_id.0] {
-                                s.dma_done(port);
-                            }
-                        }
-                        self.record(EventKind::Dma {
-                            controller: ctrl,
-                            channel: transaction.channel as u8,
-                            operation: transaction.operation,
-                            success: true,
-                        });
-                        self.dma_watch_dirty = true;
-                    }
-                }
-                if self.refresh_irqs(ctrl) {
-                    irq_changed = true;
-                }
-            }
-        }
-        self.cpu_active = was_cpu;
-        irq_changed
-    }
-
-    /// Fast inline GPDMA service during transaction-level SPI bursts: feeds `SPI_TXDR`
-    /// directly from prefetched SRAM without per-beat `EventKind::Dma` trace churn.
-    fn dma_inline_spi_fast(&mut self, spi_id: ComponentId) -> bool {
-        if !self.accel.dma_batch
-            || self.dma_throttle.is_some()
-            || self.domains.controllers.is_empty()
-        {
-            return false;
-        }
-        let was_cpu = self.cpu_active;
-        self.cpu_active = false;
-        let mut irq_changed = false;
-        let route_count = self.domains.dma.len();
-        for idx in 0..route_count {
-            let (ctrl, req, src, port) = self.domains.dma[idx];
-            if src != spi_id || !self.domains.enabled[ctrl.0] || self.domains.held[ctrl.0] {
-                continue;
-            }
-            while self.request_level(spi_id, port) && self.dma_throttle.is_none() {
-                let action = {
-                    let dest = |addr: u32| {
-                        self.addresses
-                            .resolve_access(u64::from(addr), 1)
-                            .is_some_and(|(cid, _)| cid == spi_id)
-                    };
-                    let Component::Gpdma(d) = &self.components[ctrl.0] else {
-                        break;
-                    };
-                    d.plan_inline(req, &dest)
-                };
-                let Some(action) = action else {
-                    break;
-                };
-                if self.dma_position != self.now {
-                    self.dma_units = 0;
-                    self.dma_position = self.now;
-                }
-                self.dma_units += 1;
-                if self.dma_units >= 1 << 20 {
-                    self.dma_throttle = self.now.checked_add(1);
-                }
-                match action {
-                    InlineAction::ReadFromPrefetch { transaction, value } => {
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let _ = d.commit(transaction, Ok(value));
-                    }
-                    InlineAction::Write { transaction } => {
-                        let crate::ip::gpdma::DmaOperation::Write {
-                            address,
-                            width,
-                            value,
-                        } = transaction.operation
-                        else {
-                            unreachable!()
-                        };
-                        let fast_txdr = self
-                            .addresses
-                            .resolve_access(u64::from(address), u64::from(width))
-                            .is_some_and(|(cid, off)| {
-                                cid == spi_id
-                                    && off == 0x20
-                                    && matches!(self.components[spi_id.0], Component::SpiV2(_))
-                            });
-                        let res = if fast_txdr {
-                            let now = self.now;
-                            if let Component::SpiV2(s) = &mut self.components[spi_id.0] {
-                                s.push_tx_frame_fast(value, now);
-                            }
-                            Ok(0)
-                        } else {
-                            let w = match width {
-                                1 => Width::Byte,
-                                2 => Width::Half,
-                                4 => Width::Word,
-                                _ => unreachable!(),
-                            };
-                            let r = self
-                                .write(u64::from(address), value, w)
-                                .map(|_| 0)
-                                .map_err(|_| ());
-                            if !self.pending.is_empty() {
-                                let _ = self.advance_to(self.now, 64);
-                            }
-                            r
-                        };
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let e = d.commit(transaction, res);
-                        if e.done == Some(req) {
-                            if let Component::SpiV1(s) = &mut self.components[spi_id.0] {
-                                s.dma_done(port);
-                            }
-                        }
-                    }
-                    InlineAction::Boundary { transaction } => {
-                        let Component::Gpdma(d) = &mut self.components[ctrl.0] else {
-                            unreachable!()
-                        };
-                        let e = d.commit(transaction, Ok(0));
-                        if e.done == Some(req) {
-                            if let Component::SpiV1(s) = &mut self.components[spi_id.0] {
-                                s.dma_done(port);
-                            }
-                        }
-                        self.dma_watch_dirty = true;
-                    }
-                }
-                if self.refresh_irqs(ctrl) {
-                    irq_changed = true;
-                }
-            }
-        }
-        self.cpu_active = was_cpu;
-        irq_changed
     }
 
     /// Attempt to execute one or more contiguous master frames for a fast-SPI display
@@ -562,13 +296,6 @@ impl Machine {
             if self.refresh_irqs(id) {
                 irq_changed = true;
             }
-            if self.accel.dma_batch
-                && !self.domains.controllers.is_empty()
-                && self.spi_has_any_dma_request(id)
-                && self.dma_inline_spi_fast(id)
-            {
-                irq_changed = true;
-            }
             if irq_changed
                 || self.has_diagnostic_trap()
                 || !self.pending.is_empty()
@@ -609,7 +336,11 @@ impl Machine {
     /// Tight zero-allocation loop draining batched SPI edges up to `target` without returning
     /// to `advance_with_memory` on every single SCK edge.
     pub(crate) fn drain_batched_spi_until(&mut self, target: u64, budget: usize) -> usize {
-        if !self.accel.spi_batch || budget < 2 || !self.pending.is_empty() {
+        if !self.accel.spi_batch
+            || self.dma_requires_edges()
+            || budget < 2
+            || !self.pending.is_empty()
+        {
             return 0;
         }
         // Chip assembly fixes the SPI set in component order. Recheck the
@@ -670,8 +401,7 @@ impl Machine {
                 let _ = self.step_batched_spi_cached(id, t);
                 used += 1;
             }
-            // If SPI raised a DMA request that inline service could not clear (e.g., prefetch
-            // ran out or RX DMA or LLI needed), return to advance_with_memory immediately.
+            // Return to the common bus before advancing past a DMA request.
             if self.spi_has_any_dma_request(id) && self.dma_pending() {
                 break;
             }
@@ -839,25 +569,6 @@ impl Machine {
         (interesting, steps)
     }
 
-    /// Refill GPDMA source prefetch copies for batching-eligible channels.
-    pub(crate) fn prefetch_dma(&mut self, mem: &mut dyn DmaMemory) {
-        if !self.accel.dma_batch || self.domains.controllers.is_empty() {
-            return;
-        }
-        let controllers = self.domains.controllers.clone();
-        for id in controllers {
-            if !self.domains.enabled[id.0] || self.domains.held[id.0] {
-                continue;
-            }
-            let addresses = &self.addresses;
-            let is_periph = |a: u32| addresses.resolve_access(u64::from(a), 1).is_some();
-            if let Component::Gpdma(d) = &mut self.components[id.0] {
-                let mut rd = |a: u32| mem.read(a, 1).map(|v| v as u8);
-                d.prefetch(&mut rd, &is_periph);
-            }
-        }
-    }
-
     pub(crate) fn invalidate_dma_prefetch(&mut self) {
         for &id in &self.domains.controllers {
             if let Component::Gpdma(d) = &mut self.components[id.0] {
@@ -931,7 +642,7 @@ impl Machine {
             return None;
         }
         if self.cpu_dma_settle_at == Some(next)
-            || self.dma_throttle == Some(next)
+            || self.dma_bus.next == Some(next)
             || self.cpu_settle_at == Some(next)
             || self
                 .inputs

@@ -136,6 +136,13 @@ impl Lptim {
         self.on = on;
         self.ratio = ratio;
     }
+    pub(crate) fn output(&self, ch: usize) -> Option<bool> {
+        let cc = self.ccmr >> (16 * ch);
+        if !self.on || !self.running || cc & 3 != 2 {
+            return None;
+        }
+        Some((self.cnt > self.active.cc[ch]) ^ (cc & 4 != 0) ^ (self.cfgr & (1 << 21) != 0))
+    }
     pub fn irq_level(&self) -> bool {
         self.on && self.isr & self.dier & IRQ_BITS != 0
     }
@@ -169,6 +176,10 @@ impl Timed for Lptim {
         let mut ticks = None;
         let mut consider = |n: u64| ticks = Some(ticks.map_or(n, |old: u64| old.min(n)));
         for (i, flag) in [1, 1 << 9].into_iter().enumerate() {
+            if self.output(i).is_some() && self.active.cc[i] < arr {
+                consider(self.distance(self.active.cc[i] + 1));
+                consider(self.distance(0));
+            }
             if self.isr & flag == 0 && self.active.cc[i] <= arr {
                 consider(self.distance(self.active.cc[i]));
             }

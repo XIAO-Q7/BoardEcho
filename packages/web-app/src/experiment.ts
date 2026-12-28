@@ -75,7 +75,7 @@ function checkDocument(doc: Experiment) {
   )
     throw Error('Flash changes require a v2 STM32 experiment without input recording.');
   const { target, board, layout, firmware: f, speed } = doc;
-  if (!['stm32f429zi', 'stm32u585ci', 'esp32s3'].includes(target))
+  if (!['stm32f429zi', 'stm32u585ci', 'stm32h563zi', 'esp32s3'].includes(target))
     throw Error('Only built-in targets are supported.');
   if (speed !== 'max' && ![0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10].includes(speed))
     throw Error('Invalid speed setting.');

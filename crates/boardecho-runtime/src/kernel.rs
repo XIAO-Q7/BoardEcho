@@ -466,7 +466,30 @@ impl Kernel {
         }
         p.take_peripheral_logs();
         p.take_board_logs();
-        p.take_frames();
+        // Frame records are completed hardware transactions, not live endpoint
+        // reads. Preserve ZLPs and the original position across both transports.
+        let frames = p.take_frames();
+        let ethernet_tx = array(frames.iter().filter_map(|record| {
+            let sim_probe::fabric::frame::FramePayload::EthernetTx(packet) = &record.payload else {
+                return None;
+            };
+            Some(obj([
+                ("component", s(p.component_name(record.component)?)),
+                ("position", n(packet.position)),
+                ("hex", s(hex_encode(&packet.bytes))),
+            ]))
+        }));
+        let usb_in = array(frames.into_iter().filter_map(|record| {
+            let sim_probe::fabric::frame::FramePayload::UsbIn(packet) = record.payload else {
+                return None;
+            };
+            Some(obj([
+                ("component", s(p.component_name(record.component)?)),
+                ("endpoint", n(packet.endpoint.into())),
+                ("position", n(packet.position)),
+                ("hex", s(hex_encode(&packet.bytes))),
+            ]))
+        }));
         drop(p);
         let uart = array(uart.into_iter().map(|(name, bytes)| {
             obj([
@@ -511,6 +534,8 @@ impl Kernel {
             ("fault_count", n(fault_count)),
             ("parts", V::Object(parts)),
             ("uart_tx", uart),
+            ("usb_in", usb_in),
+            ("ethernet_tx", ethernet_tx),
             ("diagnostics", diag.get("fp_records").cloned().unwrap()),
             ("soft_warnings", diag.get("records").cloned().unwrap()),
         ]))
@@ -711,6 +736,16 @@ impl Kernel {
         let generation = q.get("generation").map(integer).transpose()?;
         let mut window = None;
         let events = match string(q, "kind")? {
+            "ethernet" => vec![InputEvent::from_json(&params(q)?)?],
+            "usb_host" => {
+                // The outer transport reserves `op`. Convert to the regular
+                // replayable input format before scheduling the transaction.
+                let V::Object(mut event) = params(q)? else {
+                    unreachable!()
+                };
+                event.insert("op".into(), s(string(q, "transaction")?));
+                vec![InputEvent::from_json(&V::Object(event))?]
+            }
             kind @ ("press" | "switch" | "toggle_switch" | "part_input") => {
                 vec![InputEvent::PartInput {
                     part: string(q, "part")?.into(),
@@ -1053,7 +1088,11 @@ impl Kernel {
                 } else {
                     let fpu = matches!(
                         self.target,
-                        Some(TargetPreset::Stm32f429zi | TargetPreset::Stm32u585ci)
+                        Some(
+                            TargetPreset::Stm32f429zi
+                                | TargetPreset::Stm32u585ci
+                                | TargetPreset::Stm32h563zi
+                        )
                     );
                     GdbState::Arm(GdbServer::new(self.rt()?, fpu).state)
                 });

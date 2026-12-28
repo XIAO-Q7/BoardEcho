@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "target": "stm32h563zi",
+  "steps": [
+    { "op": "at", "position": 50000 },
+    { "op": "pin", "pin": "gpiob.0", "equals": "low" },
+    { "op": "input", "input": { "kind": "press", "part": "b1", "value": true } },
+    { "op": "at", "position": 55000 },
+    { "op": "pin", "pin": "gpioc.13", "equals": "high" },
+    { "op": "part", "part": "ld1", "field": "on", "equals": false },
+    { "op": "input", "input": { "kind": "press", "part": "b1", "value": false } },
+    { "op": "at", "position": 60000 },
+    { "op": "pin", "pin": "gpioc.13", "equals": "low" },
+    { "op": "pin", "pin": "gpiob.0", "equals": "high" },
+    { "op": "part", "part": "ld1", "field": "on", "equals": true }
+  ]
+}

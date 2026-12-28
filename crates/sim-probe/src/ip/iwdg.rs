@@ -7,7 +7,11 @@ mod tests;
 #[derive(Clone, Debug)]
 pub struct Iwdg {
     time: WallClock,
+    synchronized: bool,
+    pend_win: Option<(u32, f64)>,
+    pend_ew: Option<(u32, f64)>,
     reset_request: Option<ResetCause>,
+    lsi_request: bool,
     last_lost: bool,
     pub lsi_hz: f64,
     pub running: bool,
@@ -39,10 +43,20 @@ pub struct Iwdg {
 pub const V1_UPDATE_TICKS: f64 = 6.0;
 
 impl Iwdg {
+    pub fn synchronized(lsi_hz: f64) -> Self {
+        Self {
+            synchronized: true,
+            ..Self::new(false, lsi_hz)
+        }
+    }
     pub fn new(v1: bool, lsi_hz: f64) -> Self {
         Self {
             time: WallClock::default(),
+            synchronized: false,
+            pend_win: None,
+            pend_ew: None,
             reset_request: None,
+            lsi_request: false,
             last_lost: false,
             lsi_hz,
             running: false,
@@ -70,13 +84,22 @@ impl Iwdg {
             hz,
         };
     }
+    pub(crate) fn take_lsi_request(&mut self) -> bool {
+        std::mem::take(&mut self.lsi_request)
+    }
     pub fn take_reset(&mut self) -> Option<ResetCause> {
         self.reset_request.take()
     }
     /// v1: firmware time at which an update written at `w` completes (None: not running yet).
     fn upd_done(&self, w: f64) -> Option<f64> {
-        self.running
-            .then(|| w.max(self.start_s) + V1_UPDATE_TICKS / self.lsi_hz)
+        self.running.then(|| {
+            w.max(self.start_s)
+                + (if self.synchronized {
+                    3.
+                } else {
+                    V1_UPDATE_TICKS
+                }) / self.lsi_hz
+        })
     }
     /// v1: complete the updates due by `t`.
     fn settle(&mut self, t: f64) {
@@ -103,13 +126,31 @@ impl Iwdg {
                 }
             }
         }
+        if let Some((v, w)) = self.pend_win {
+            if let Some(d) = self.upd_done(w).filter(|&d| d <= t) {
+                self.winr = v;
+                self.pend_win = None;
+                self.reload(d);
+            }
+        }
+        if let Some((v, w)) = self.pend_ew {
+            if self.upd_done(w).is_some_and(|d| d <= t) {
+                self.ewcr = v;
+                self.pend_ew = None;
+            }
+        }
     }
     fn next_update(&self) -> Option<f64> {
-        [self.pend_pr.map(|x| x.1), self.pend_rlr.map(|x| x.1)]
-            .into_iter()
-            .flatten()
-            .filter_map(|w| self.upd_done(w))
-            .reduce(f64::min)
+        [
+            self.pend_pr.map(|x| x.1),
+            self.pend_rlr.map(|x| x.1),
+            self.pend_win.map(|x| x.1),
+            self.pend_ew.map(|x| x.1),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|w| self.upd_done(w))
+        .reduce(f64::min)
     }
     fn tick_s(&self) -> f64 {
         let max = if self.v1 { 6 } else { 8 };
@@ -122,7 +163,11 @@ impl Iwdg {
     }
     /// Counter value at firmware time `t`.
     pub fn counter(&self, t: f64) -> u32 {
-        let top = if self.v1 { self.cnt_rlr } else { self.rlr };
+        let top = if self.v1 || self.synchronized {
+            self.cnt_rlr
+        } else {
+            self.rlr
+        };
         if !self.running {
             return top;
         }
@@ -131,15 +176,24 @@ impl Iwdg {
     }
     /// Firmware time at which the counter reaches 0 (reset).
     pub fn expiry_s(&self) -> Option<f64> {
-        let top = if self.v1 { self.cnt_rlr } else { self.rlr };
+        let top = if self.v1 || self.synchronized {
+            self.cnt_rlr
+        } else {
+            self.rlr
+        };
         self.running
             .then(|| self.reload_s + top as f64 * self.tick_s())
     }
     /// Firmware time of the early wakeup interrupt (if enabled and not yet raised).
     pub fn ewi_s(&self) -> Option<f64> {
         let ewit = self.ewcr & 0xfff;
-        (self.running && self.ewcr & (1 << 15) != 0 && !self.ewi_done && ewit < self.rlr)
-            .then(|| self.reload_s + (self.rlr - ewit) as f64 * self.tick_s())
+        let top = if self.synchronized {
+            self.cnt_rlr
+        } else {
+            self.rlr
+        };
+        (self.running && self.ewcr & (1 << 15) != 0 && !self.ewi_done && ewit < top)
+            .then(|| self.reload_s + (top - ewit) as f64 * self.tick_s())
     }
     pub fn irq_level(&self) -> bool {
         self.ewif && self.ewcr & (1 << 15) != 0
@@ -161,6 +215,14 @@ impl Iwdg {
         self.reloads += 1;
     }
     fn read_reg(&self, off: u32, t: f64) -> u32 {
+        if self.synchronized && off == 0xc {
+            return (self.running as u32) << 8
+                | (self.ewif as u32) << 14
+                | self.pend_pr.is_some() as u32
+                | (self.pend_rlr.is_some() as u32) << 1
+                | (self.pend_win.is_some() as u32) << 2
+                | (self.pend_ew.is_some() as u32) << 3;
+        }
         if self.v1 && off == 0x0c {
             return self.pend_pr.is_some() as u32 | (self.pend_rlr.is_some() as u32) << 1;
         }
@@ -187,13 +249,14 @@ impl Iwdg {
                 0xcccc => {
                     if !self.running {
                         self.running = true;
+                        self.lsi_request = self.synchronized;
                         self.start_s = t;
                         self.reload(t);
                         self.start_reloads = self.reloads;
                     }
                 }
                 0xaaaa => {
-                    if self.v1 {
+                    if self.v1 || self.synchronized {
                         self.unlocked = false;
                     }
                     if self.running {
@@ -212,15 +275,33 @@ impl Iwdg {
             }
             return Ok(None);
         }
+        if self.synchronized && off == 0x14 && v & 0x4000 != 0 {
+            self.ewif = false;
+            if !self.unlocked || v & 0x8fff == self.ewcr {
+                return Ok(None);
+            }
+        }
         if !self.unlocked {
             return Ok(Some(format!("IWDG+0x{off:02x} <- 0x{v:08x} lost: registers write-protected (write 0x5555 to IWDG_KR first)")));
         }
         if self.v1 && off >= 0x0c {
             return Ok(None);
         }
-        if self.v1 && matches!(off, 0x04 | 0x08) {
+        if self.synchronized && matches!(off, 0x10 | 0x14) {
+            let (pending, mask) = if off == 0x10 {
+                (&mut self.pend_win, 0xfff)
+            } else {
+                (&mut self.pend_ew, 0x8fff)
+            };
+            if pending.is_some() {
+                return Ok(Some("IWDG update pending".into()));
+            }
+            *pending = Some((v & mask, t));
+            return Ok(None);
+        }
+        if (self.v1 || self.synchronized) && matches!(off, 0x04 | 0x08) {
             let (pend, name, v) = if off == 0x04 {
-                (&mut self.pend_pr, "PR", v & 7)
+                (&mut self.pend_pr, "PR", v & if self.v1 { 7 } else { 15 })
             } else {
                 (&mut self.pend_rlr, "RLR", v & 0xfff)
             };
@@ -318,7 +399,10 @@ impl IrqSource for Iwdg {
 impl Resettable for Iwdg {
     fn reset(&mut self, _: u64) {
         let time = self.time;
-        *self = Self::new(self.v1, self.lsi_hz);
+        *self = Self {
+            synchronized: self.synchronized,
+            ..Self::new(self.v1, self.lsi_hz)
+        };
         self.time = time;
     }
 }

@@ -15,6 +15,7 @@ pub fn target(v: &V) -> Result<TargetPreset, String> {
     match string(v, "target")? {
         "stm32f429zi" => Ok(TargetPreset::Stm32f429zi),
         "stm32u585ci" => Ok(TargetPreset::Stm32u585ci),
+        "stm32h563zi" => Ok(TargetPreset::Stm32h563zi),
         t => Err(format!("unsupported target {t}")),
     }
 }
@@ -96,6 +97,7 @@ fn model(m: &PartModel) -> (&str, V) {
                 ("ips", V::Bool(c.ips)),
             ]),
         ),
+        PartModel::OctoNor => ("octo_nor", obj([])),
         PartModel::Lan8742a { address, link_up } => (
             "lan8742a",
             obj([
@@ -157,7 +159,8 @@ fn parse_part(
     )?
     .part)
 }
-const TYPES: [&str; 8] = [
+const TYPES: [&str; 9] = [
+    "octo_nor",
     "signal_generator",
     "led",
     "button",
@@ -169,10 +172,13 @@ const TYPES: [&str; 8] = [
 ];
 pub fn metadata(t: TargetPreset, pack: Option<&Stm32Pack>) -> V {
     let f = t == TargetPreset::Stm32f429zi;
+    let h = t == TargetPreset::Stm32h563zi;
     let mem = pack.map_or_else(
         || {
             if f {
                 Target::Stm32f429zi
+            } else if h {
+                Target::Stm32h563zi
             } else {
                 Target::Stm32u585ci
             }
@@ -223,6 +229,13 @@ pub fn metadata(t: TargetPreset, pack: Option<&Stm32Pack>) -> V {
         if let ModelConfig::Gpio(g) = i.model {
             let port = char::from(b'A' + g.port);
             for idx in 0..16 {
+                if c.digital
+                    .bonded
+                    .get(&g.port)
+                    .is_some_and(|mask| mask & (1u16 << idx) == 0)
+                {
+                    continue;
+                }
                 let id = format!("{}.{idx}", i.name);
                 pins.push(obj([
                     (
@@ -243,7 +256,16 @@ pub fn metadata(t: TargetPreset, pack: Option<&Stm32Pack>) -> V {
         ("id", s(pack.map_or(t.as_str(), |p| p.id.as_str()))),
         (
             "name",
-            s(pack.map_or(if f { "NUCLEO-F429ZI" } else { "STM32U585CI" }, |p| &p.name)),
+            s(pack.map_or(
+                if f {
+                    "NUCLEO-F429ZI"
+                } else if h {
+                    "NUCLEO-H563ZI"
+                } else {
+                    "STM32U585CI"
+                },
+                |p| &p.name,
+            )),
         ),
         (
             "mcu",
@@ -435,11 +457,15 @@ pub fn describe<'a>(
     jit: bool,
 ) -> V {
     let boards = array(
-        [TargetPreset::Stm32f429zi, TargetPreset::Stm32u585ci]
-            .into_iter()
-            .map(|t| metadata(t, None))
-            .chain(std::iter::once(s3_metadata(None)))
-            .chain(packs.map(pack_meta)),
+        [
+            TargetPreset::Stm32f429zi,
+            TargetPreset::Stm32u585ci,
+            TargetPreset::Stm32h563zi,
+        ]
+        .into_iter()
+        .map(|t| metadata(t, None))
+        .chain(std::iter::once(s3_metadata(None)))
+        .chain(packs.map(pack_meta)),
     );
     let presets = sim_probe::adapters::json::parse_json(include_str!("part-presets.json")).unwrap();
     let catalog = array(
@@ -468,6 +494,7 @@ pub fn describe<'a>(
                             "signal_generator" => "Signal generator",
                             "ws2812" => "WS2812",
                             "st7789" => "ST7789",
+                            "octo_nor" => "Serial NOR (1 MiB)",
                             "lan8742a" => "LAN8742A",
                             _ => "MPU9250",
                         }),

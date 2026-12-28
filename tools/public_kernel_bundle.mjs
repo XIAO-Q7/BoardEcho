@@ -106,7 +106,7 @@ const manifest = {
     fork: false,
     gdb_rsp: true
   },
-  boards: ['stm32f429zi', 'stm32u585ci','esp32s3'],
+  boards: ['stm32f429zi', 'stm32u585ci', 'stm32h563zi', 'esp32s3'],
   optional_targets: { esp32s3: { processors: 'esp32s3-processors.json', gdb_rsp: true, language_sha256: lock.xtensa_manifest_sha256 } },
   files: {
     'esp32s3-processors.json': stats(s3Processors),

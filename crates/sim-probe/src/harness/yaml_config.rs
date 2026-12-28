@@ -172,6 +172,7 @@ impl PartSpec {
                     .transpose()?
                     .unwrap_or(false),
             },
+            "octo_nor" => PartModel::OctoNor,
             "lan8742a" => PartModel::Lan8742a {
                 address: number(&mut opts, "phy_addr", 0)?,
                 link_up: match opts

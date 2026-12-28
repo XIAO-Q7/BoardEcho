@@ -9,6 +9,7 @@ pub struct Wwdg {
     active: bool,
     t_load: u32,
     load_at: u64,
+    phase: u64,
     cfr: u32,
     ewif: bool,
     ewi_done: bool,
@@ -31,6 +32,7 @@ impl Wwdg {
             active: false,
             t_load: 127,
             load_at: 0,
+            phase: 0,
             cfr: 127,
             ewif: false,
             ewi_done: false,
@@ -48,17 +50,18 @@ impl Wwdg {
         self.pclk_div.max(1) * 4096 * (1 << wdgtb)
     }
     fn counter(&self, now: u64) -> u32 {
-        if !self.active {
+        if !self.active || !self.clk_on {
             self.t_load
         } else {
-            u64::from(self.t_load).saturating_sub(now.saturating_sub(self.load_at) / self.tick())
-                as u32
+            u64::from(self.t_load).saturating_sub(
+                now.saturating_sub(self.load_at).saturating_add(self.phase) / self.tick(),
+            ) as u32
         }
     }
     fn time_of(&self, v: u32) -> Option<u64> {
-        if self.active && self.t_load > v {
+        if self.active && self.clk_on && self.t_load > v {
             self.load_at
-                .checked_add(u64::from(self.t_load - v) * self.tick())
+                .checked_add(u64::from(self.t_load - v) * self.tick() - self.phase)
         } else {
             None
         }
@@ -67,8 +70,15 @@ impl Wwdg {
         self.reset_request.take()
     }
     pub fn set_clock(&mut self, on: bool, div: u64, now: u64) {
-        if self.active && div != self.pclk_div {
+        if self.active && (div != self.pclk_div || on != self.clk_on) {
             self.t_load = self.counter(now);
+            let elapsed = if self.clk_on {
+                now.saturating_sub(self.load_at)
+            } else {
+                0
+            };
+            let phase = self.phase.saturating_add(elapsed) % self.tick();
+            self.phase = phase * div.max(1) / self.pclk_div.max(1);
             self.load_at = now;
         }
         self.pclk_div = div;
@@ -106,10 +116,24 @@ impl MmioDevice for Wwdg {
                     self.active = true;
                 }
                 self.t_load = t;
+                self.phase = 0;
                 self.load_at = a.position;
                 self.ewi_done = t <= 64;
             }
-            4 => self.cfr = v & if self.v1 { 0x03ff } else { 0x3a7f },
+            4 => {
+                let old_tick = self.tick();
+                let value = self.counter(a.position);
+                self.cfr = if self.v1 {
+                    v & 0x3ff
+                } else {
+                    (v & 0x3a7f) | (self.cfr & 512)
+                };
+                if self.active && self.tick() != old_tick {
+                    self.t_load = value;
+                    self.phase = 0;
+                    self.load_at = a.position;
+                }
+            }
             8 if v & 1 == 0 => self.ewif = false,
             _ => {}
         }

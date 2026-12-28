@@ -148,9 +148,22 @@ pub struct CanPacket {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UsbHostEvent {
     Reset,
-    Setup { endpoint: u8, data: [u8; 8] },
-    Out { endpoint: u8, data: Vec<u8> },
-    In { endpoint: u8 },
+    /// A frame actually emitted by the external host. The device does not
+    /// synthesize its own SOF when the host goes away.
+    Sof {
+        number: u16,
+    },
+    Setup {
+        endpoint: u8,
+        data: [u8; 8],
+    },
+    Out {
+        endpoint: u8,
+        data: Vec<u8>,
+    },
+    In {
+        endpoint: u8,
+    },
 }
 impl UsbHostEvent {
     /// Packetize one host transfer using the endpoint's advertised MPS. The
@@ -177,15 +190,17 @@ impl UsbHostEvent {
     }
     pub fn endpoint(&self) -> u8 {
         match self {
-            Self::Reset => 0,
+            Self::Reset | Self::Sof { .. } => 0,
             Self::Setup { endpoint, .. } | Self::Out { endpoint, .. } | Self::In { endpoint } => {
                 *endpoint
             }
         }
     }
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.endpoint() > 5 {
-            Err("OTG FS supports endpoints 0..5")
+        if matches!(self, Self::Sof { number } if *number >= 2048) {
+            Err("USB frame number exceeds eleven bits")
+        } else if self.endpoint() > 15 {
+            Err("USB endpoint number exceeds four bits")
         } else {
             Ok(())
         }

@@ -5,7 +5,6 @@ use crate::{
         esp32s3::{valid_nor_size, ExecutionMode, NorProfile, PsramProfile, RamMachine},
         Target,
     },
-    harness::TargetPreset,
     session::{LoadConfig, Session},
 };
 use std::path::Path;
@@ -28,13 +27,12 @@ impl NativeSession {
             (Target::Esp32s3, BootImage::FlashBoot { rom, flash }) => {
                 Self::flash_machine(processors, rom, flash, NorProfile::Ro, PsramProfile::None)?
             }
-            (Target::Stm32f429zi | Target::Stm32u585ci, BootImage::CortexM(bytes)) => {
+            (
+                Target::Stm32f429zi | Target::Stm32u585ci | Target::Stm32h563zi,
+                BootImage::CortexM(bytes),
+            ) => {
                 let mut session = Session::new(processors.into());
-                let preset = if target == Target::Stm32f429zi {
-                    TargetPreset::Stm32f429zi
-                } else {
-                    TargetPreset::Stm32u585ci
-                };
+                let preset = target.stm32().unwrap().preset();
                 session
                     .load(LoadConfig::new(preset, bytes.to_vec()))
                     .map_err(|e| e.to_string())?;

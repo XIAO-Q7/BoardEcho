@@ -178,6 +178,14 @@ impl Spi {
     fn cap(&self) -> usize {
         (self.fifo_bytes / self.frame_bytes()).max(1)
     }
+    fn tx_room(&self) -> usize {
+        // CPHA=0 presents the FIFO head early. Until it is clocked in,
+        // that preview is still part of the slave's FIFO credit. Otherwise
+        // software can prefill one more frame than the receive FIFO holds.
+        let preview = !self.master() && !self.cpha() && self.active_frame && self.nbits == 0;
+        self.cap()
+            .saturating_sub(self.tx.len() + usize::from(preview))
+    }
     fn mask(&self) -> u32 {
         if self.dsize() >= 32 {
             u32::MAX
@@ -190,7 +198,7 @@ impl Spi {
     /// packet = FTHLV frames).
     fn flags(&mut self) {
         let fth = self.fthlv() as usize;
-        let tx_room = self.cap().saturating_sub(self.tx.len());
+        let tx_room = self.tx_room();
         let mut sr =
             self.sr & !(SPI_SR_RXP | SPI_SR_TXP | SPI_SR_DXP | SPI_SR_TXC | (3 << 13) | (1 << 15));
         // TXP follows FIFO room only: it stays set after the last TSIZE frame (hardware), the
@@ -300,7 +308,7 @@ impl Spi {
             0x20 => {
                 // writes beyond TSIZE are discarded (RM0456 data packing / TSIZE)
                 let over = self.tsize() != 0 && self.submitted >= self.tsize();
-                if self.tx.len() < self.cap() && !over {
+                if self.tx_room() != 0 && !over {
                     self.tx.push_back(v & self.mask());
                     self.submitted += 1;
                     if self.tsize() != 0 && self.submitted == self.tsize() {
@@ -442,6 +450,10 @@ impl Spi {
         // CPHA=1: shift out on leading edge, sample on trailing edge.
         let sample = leading != self.cpha();
         if sample {
+            if !self.active_frame {
+                // Only a real sampling edge can underrun an empty CPHA=0 FIFO.
+                self.load_out();
+            }
             self.shift_in = (self.shift_in << 1) | mosi as u32;
             self.nbits += 1;
             if self.nbits == self.dsize() {
@@ -449,6 +461,9 @@ impl Spi {
             }
         } else {
             if !self.active_frame {
+                if !self.cpha() && self.tx.is_empty() {
+                    return;
+                }
                 self.load_out();
                 if self.cpha() {
                     return; // CPHA=1: the first bit is presented on this (leading) edge
@@ -554,8 +569,10 @@ impl Spi {
                     self.nbits = 0;
                     self.active_frame = false;
                     self.shift_in = 0;
-                    if !self.cpha() {
-                        self.load_out(); // CPHA=0: first bit on MISO before the first edge
+                    // Software NSS may select a slave before its first TXP
+                    // interrupt. Selection alone does not consume a frame.
+                    if !self.cpha() && !self.tx.is_empty() {
+                        self.load_out();
                     }
                 } else if !sel && self.nss_active {
                     self.nss_active = false;
@@ -713,10 +730,6 @@ impl Spi {
         let skip = u64::from(target_edge.saturating_sub(self.m_edge));
         Some(t.saturating_add(skip.saturating_mul(hp)))
     }
-    /// Push a single frame into TXDR directly (used by fast inline GPDMA bursts).
-    pub(crate) fn push_tx_frame_fast(&mut self, v: u32, now: u64) {
-        self.write_reg(0x20, v, now);
-    }
     /// Check whether the current master frame can be delivered as whole MSB-first
     /// byte(s) in one transaction-level step (Mode 0 or Mode 3, 8/16-bit, clean boundary).
     pub(crate) fn fast_tx_ready(&self) -> Option<super::spi_v1::FastSpiFrameInfo> {
@@ -870,5 +883,33 @@ impl Resettable for Spi {
         self.pclk_div = div;
         self.kernel_div = kernel;
         self.inputs = inputs;
+    }
+}
+
+#[cfg(test)]
+mod slave_fifo_tests {
+    use super::*;
+    #[test]
+    fn selection_does_not_create_an_extra_fifo_slot_or_consume_an_empty_frame() {
+        for size in [8, 16] {
+            let mut s = Spi::new(size);
+            s.set_clock(true, 1, None, 0);
+            s.write_reg(12, 1 << 26, 0);
+            s.write_reg(4, 32, 0);
+            s.write_reg(0, 1, 0);
+            s.input(SpiSignal::Nss, None, 1);
+            assert_eq!(s.sr & SPI_SR_UDR, 0);
+            for i in 0..size {
+                assert_ne!(s.sr & SPI_SR_TXP, 0);
+                s.write_reg(32, i as u32, 1);
+            }
+            assert_eq!(s.sr & SPI_SR_TXP, 0, "CPHA=0 preview must not free a slot");
+            for i in 0..8 {
+                s.input(SpiSignal::Sck, Some(true), 2 * i + 2);
+                s.input(SpiSignal::Sck, Some(false), 2 * i + 3);
+            }
+            assert_ne!(s.sr & SPI_SR_TXP, 0);
+            assert_ne!(s.sr & SPI_SR_RXP, 0);
+        }
     }
 }

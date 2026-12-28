@@ -167,6 +167,7 @@ pub struct Runtime {
     applied_mpu: crate::core::AppliedMpu,
     irq_lines: usize,
     wait: Option<Wait>,
+    exception_entry: u8,
     pending_position: Option<u64>,
     pending_stop: Option<StopReason>,
     terminal: Option<StopReason>,
@@ -240,6 +241,17 @@ impl Runtime {
         self.dma_watch_ranges = ranges;
     }
     fn sync_mpu(&mut self) -> Result<(), CoreError> {
+        if self.machine.borrow().xip_dirty {
+            let image = {
+                let mut m = self.machine.borrow_mut();
+                m.xip_dirty = false;
+                m.xip_image()
+            };
+            if self.core.sync_xip(0x90000000, image)? {
+                self.applied_mpu.remap(0x90000000, 1 << 20);
+                self.invalidate_spin();
+            }
+        }
         let nvic = self.arch.nvic();
         let n = nvic.borrow();
         self.core.sync_protection(
@@ -247,7 +259,22 @@ impl Runtime {
             n.mpu(),
             self.arch.privileged(&self.core),
             matches!(n.current_exception(), 2 | 3),
+            self.machine.borrow().sram_wp,
         )
+    }
+    fn standby_restart(&mut self, retained: bool) -> Result<(), RuntimeError> {
+        let layout = self.core.memory();
+        // Powered-off SRAM reads as deterministic zero, not a promise of
+        // silicon power-on values. Do not overwrite the retained domain.
+        self.core
+            .write_ram_bytes(layout.ram_base, &vec![0; layout.ram_size as usize])?;
+        if !retained {
+            if let Some((base, end)) = self.core.extra_ram_range() {
+                self.core
+                    .write_ram_bytes(base, &vec![0; (end - base) as usize])?;
+            }
+        }
+        self.reset_cause(crate::component::ResetCause::Standby)
     }
     pub fn system_reset(&mut self) -> Result<(), RuntimeError> {
         self.reset_cause(crate::component::ResetCause::Software)
@@ -403,6 +430,11 @@ impl Runtime {
     ) -> Result<Self, RuntimeError> {
         let (target, pack) = spec;
         let memory = pack.map_or_else(|| target.main_memory(), |p| p.memory);
+        let (flash_sizes, ram_sizes) = if pack.is_some() {
+            Default::default()
+        } else {
+            target.partitions()
+        };
         let mut rt = Self::assemble(
             pack.map_or_else(|| target.peripherals(), |p| p.chip_config.clone()),
             board,
@@ -410,16 +442,21 @@ impl Runtime {
             pack.map_or_else(|| target.cpuid(), |p| p.cpuid),
             || match prepared {
                 Some(core) => Ok(core),
-                None => Core::with_bank(
+                None => Core::with_partitions(
                     processors,
                     memory,
                     image,
                     pack.map_or_else(|| Some(target.extra_ram()), |p| p.extra_ram),
                     placement,
+                    flash_sizes,
+                    ram_sizes,
                 ),
             },
         )?;
         rt.chip_identity = pack.map(|p| (p.id.clone(), p.recipe_sha256.clone()));
+        if let Some(features) = target.core_features() {
+            rt.arch.nvic().borrow_mut().set_features(features);
+        }
         target.map_factory_data(&mut rt.core, factory, pack)?;
         if let Some(base) = pack.map_or_else(|| target.boot_alias(), |p| p.boot_alias) {
             rt.core.install_boot_alias_at(base.into())?;
@@ -455,13 +492,17 @@ impl Runtime {
         cpuid: u32,
         make_core: impl FnOnce() -> Result<Core, crate::core::CoreError>,
     ) -> Result<Self, RuntimeError> {
-        let regions: Vec<_> = config
-            .instances
-            .iter()
-            .map(|instance| (instance.base, config.window(instance)))
-            .collect();
         let irq_lines = config.irq_lines;
+        let exception_entry = config.connections.exception_entry;
         let machine = Rc::new(RefCell::new(Machine::with_board(config, board)?));
+        // Use the assembled map for split control and message-RAM apertures.
+        let regions: Vec<_> = machine
+            .borrow()
+            .addresses
+            .regions()
+            .iter()
+            .map(|r| (r.base, r.size))
+            .collect();
         let mut core = make_core()?;
         let mut arch = CortexM::with_irq_lines(&mut core, irq_lines)?;
         arch.attach(&machine);
@@ -583,6 +624,7 @@ impl Runtime {
             applied_mpu: Default::default(),
             irq_lines,
             wait: None,
+            exception_entry,
             pending_position: None,
             pending_stop: None,
             terminal: None,
@@ -667,6 +709,9 @@ impl Runtime {
         ];
         if let Some((lo, hi)) = self.extra_ram_range() {
             regions.push((lo, hi - lo, "ram"))
+        }
+        if let Some((a, b)) = &self.core.xip {
+            regions.push((*a, b.len() as u64, "rom"));
         }
         if let Some(a) = self.core.boot_alias {
             regions.push((a, m.flash_size, "rom"))
@@ -916,6 +961,46 @@ impl Runtime {
                 self.machine
                     .borrow_mut()
                     .advance_with_memory(target, allowance, &mut self.core);
+            let clear = std::mem::take(&mut self.machine.borrow_mut().ram_clear);
+            if clear != 0 {
+                for (bank, base, size) in [
+                    (0, 0x20000000, 0x40000),
+                    (1, 0x20040000, 0x10000),
+                    (2, 0x20050000, 0x50000),
+                    (4, 0x40036400, 4096),
+                ] {
+                    if clear & (1 << bank) == 0 {
+                        continue;
+                    }
+                    if let Err(e) = self.core.write_ram_bytes(base, &vec![0; size]) {
+                        return self.fail(
+                            StopReason::ExecutionError(format!("RAMCFG erase: {e:?}")),
+                            events,
+                        );
+                    }
+                }
+                if let Ok(n) = advance {
+                    events += n;
+                    continue;
+                }
+            }
+            if self.has_flash && self.machine.borrow().flash_due {
+                let memory = self.core.memory();
+                let alias = self.core.boot_alias.map(|a| (memory.flash_base, a));
+                flash::apply(
+                    &self.machine,
+                    &mut self.core.vm.cpu.mem,
+                    &self.io_fault,
+                    alias,
+                    memory,
+                    &self.flash_dirty,
+                );
+                self.finish_flash_write();
+                if let Ok(n) = advance {
+                    events += n;
+                    continue;
+                }
+            }
             if let Some((q, j)) = self.spin.as_mut().and_then(|s| s.landing.take()) {
                 if !matches!(advance, Ok(0))
                     || self.machine.borrow().position() != q
@@ -1049,6 +1134,33 @@ impl Runtime {
                     self.core.signal_event();
                 }
             }
+            // Evaluate only after the sleep instruction has retired. A wake
+            // already pending on entry must not cause a spurious Standby reset.
+            let deep = self.machine.borrow().deep_sleep;
+            if let Some((mode, retained)) = deep {
+                if self.wait.is_none() || self.arch.wfi_wakeup() {
+                    self.arch.nvic().borrow_mut().gate_core(false);
+                    if mode & 1 != 0 {
+                        if let Err(e) = self.standby_restart(retained) {
+                            return self.fail(
+                                StopReason::ExecutionError(format!("Standby {e:?}")),
+                                events,
+                            );
+                        }
+                        continue;
+                    }
+                    self.machine.borrow_mut().leave_stop();
+                }
+            } else if self.wait.is_some()
+                && self.arch.nvic().borrow().deep_requested()
+                && !self.arch.wfi_wakeup()
+            {
+                let gated = self.machine.borrow_mut().begin_deep_sleep();
+                if gated {
+                    self.arch.nvic().borrow_mut().gate_core(true);
+                    continue;
+                }
+            }
             if self.wait == Some(Wait::Interrupt) && self.arch.wfi_wakeup() {
                 self.wait = None;
             }
@@ -1060,7 +1172,19 @@ impl Runtime {
                             return self.fail(StopReason::ExecutionError(e.to_string()), events);
                         }
                         self.wait = None;
-
+                        // Charge basic exception entry before first handler issue. DMA and
+                        // timers advance normally even when a slice ends during stacking.
+                        if self.exception_entry != 0 {
+                            let now = self.machine.borrow().position();
+                            self.pending_position = now.checked_add(self.exception_entry.into());
+                            if self.pending_position.is_none() {
+                                return self.fail(
+                                    StopReason::ExecutionError("exception time overflow".into()),
+                                    events,
+                                );
+                            }
+                            continue;
+                        }
                         if self.machine.borrow().has_diagnostic_trap() {
                             continue;
                         }
@@ -1114,7 +1238,10 @@ impl Runtime {
 
             let instrumented = false;
             let div_diag = self.diagnostic_action("int_div_by_zero") != DiagnosticAction::Ignore;
-            let single_step_required = self.core.it_state() != 0
+            let posted_until = self.machine.borrow().posted_until;
+            let posted = posted_until > now;
+            let single_step_required = posted
+                || self.core.it_state() != 0
                 || div_diag
                 || instrumented
                 || !self.watchpoints.is_empty();
@@ -1153,6 +1280,14 @@ impl Runtime {
 
             let before = self.core.executed_instructions();
             let start_pc = self.core.pc() as u32;
+            // DSB SY: only look at ordinary executable memory and never issue a
+            // speculative device read. The instruction itself still executes.
+            let drain = posted
+                && self.core.it_state() == 0
+                && self
+                    .core
+                    .read_bytes::<4>(start_pc.into())
+                    .is_ok_and(|b| b == [0xbf, 0xf3, 0x4f, 0x8f]);
             self.arch.sync_fp_policy(&mut self.core);
             if let Err(e) = self.sync_mpu() {
                 return self.fail(StopReason::ExecutionError(e.to_string()), events);
@@ -1228,7 +1363,13 @@ impl Runtime {
                 self.core.redirect_pc(f.pc.into());
             }
             let delta = self.core.executed_instructions() - before;
-            let retired_position = now.checked_add(delta);
+            let retired_position = now.checked_add(delta).map(|at| {
+                if drain && delta == 1 {
+                    at.max(posted_until)
+                } else {
+                    at
+                }
+            });
             let finish_pos = if (step.is_ok() || matches!(step, Err(CoreError::FpDiagnostic(..))))
                 && mpu_fault.is_none()
                 && fault.is_none()

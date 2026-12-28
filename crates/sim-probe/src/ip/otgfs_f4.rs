@@ -142,6 +142,9 @@ impl OtgFs {
         self.kernel = on;
     }
     pub fn validate(&self, event: &UsbHostEvent) -> Result<(), &'static str> {
+        if matches!(event, UsbHostEvent::Sof { .. }) {
+            return Err("SOF input is not implemented for OTG FS");
+        }
         if usize::from(event.endpoint()) >= self.nep {
             Err("endpoint absent on this OTG FS instance")
         } else {
@@ -298,6 +301,7 @@ impl OtgFs {
             return;
         }
         match event {
+            UsbHostEvent::Sof { .. } => unreachable!("validated by host_event"),
             UsbHostEvent::Reset => {
                 // USB reset: endpoint state as after a reset of the bus side (34.17.5)
                 for e in self.outep.iter_mut() {

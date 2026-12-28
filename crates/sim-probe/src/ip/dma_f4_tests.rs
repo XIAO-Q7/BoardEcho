@@ -293,6 +293,16 @@ fn usart2_rx_circular_wraps_and_routes_stream5_irq16() {
             .unwrap();
     }
     for (t, n, flags) in [(80, 4, HT), (160, 8, TC), (380, 5, TC | HT)] {
+        // The injected byte is available at t. APB setup cannot consume DR;
+        // the next position reads it and the following SRAM grant retires it.
+        m.advance_with_memory(t, 10000, &mut mem).unwrap();
+        assert_ne!(reg(&m, USART2) & 0x20, 0);
+        let previous = if n == 8 { 1 } else { n + 1 };
+        assert_eq!(reg(&m, b + 4), previous);
+        m.advance_with_memory(t + 1, 10000, &mut mem).unwrap();
+        assert_eq!(reg(&m, USART2) & 0x20, 0);
+        assert_eq!(reg(&m, b + 4), previous);
+        let t = t + 2;
         m.advance_with_memory(t, 10000, &mut mem).unwrap();
         assert_eq!(reg(&m, b + 4), n);
         assert_eq!(reg(&m, DMA1 + 4), flags << 6);
@@ -348,6 +358,12 @@ fn dma2_bus_errors_stop_the_stream_and_report_the_fault_address() {
         let b = DMA2 + u64::from(base(7));
         configure(&mut m, b, src, dst, 1, M2M | 1 << 2);
         m.advance_with_memory(0, 10000, &mut mem).unwrap();
+        if dst == bad {
+            // Destination faults are not visible at the successful source read.
+            assert_eq!(reg(&m, DMA2 + 4), 0);
+            assert_eq!(m.irq_level(70), Some(false));
+            m.advance_with_memory(1, 10000, &mut mem).unwrap();
+        }
         assert_eq!(reg(&m, DMA2 + 4), 8 << 22);
         assert_eq!(reg(&m, b) & EN, 0);
         assert_eq!(reg(&m, b + 4), 1);
@@ -409,6 +425,13 @@ fn peripheral_status_drives_f4_i2c_adc_and_spi_routes() {
         1 << 25 | 1 << 6,
     );
     m.advance_with_memory(30, 10000, &mut mem).unwrap();
+    // ADC conversion -> APB data phase -> SRAM destination write.
+    assert_eq!(reg(&m, adc) & 2, 2);
+    assert_eq!(&mem.0[..4], &[0; 4]);
+    m.advance_with_memory(31, 10000, &mut mem).unwrap();
+    assert_eq!(reg(&m, adc) & 2, 0);
+    assert_eq!(&mem.0[..4], &[0; 4]);
+    m.advance_with_memory(32, 10000, &mut mem).unwrap();
     assert_eq!(&mem.0[..4], &[0, 0, 0x23, 1]);
     assert_eq!(reg(&m, i2c + 0x14) & (1 << 6), 0);
     assert_eq!(reg(&m, adc) & 2, 0);
@@ -449,6 +472,13 @@ fn dma_register_destination_can_enable_another_stream() {
         M2M | 2 << 11 | 2 << 13,
     );
     m.advance_with_memory(0, 10000, &mut mem).unwrap();
+    assert_eq!(reg(&m, second) & EN, 0);
+    m.advance_with_memory(1, 10000, &mut mem).unwrap();
+    assert_ne!(reg(&m, second) & EN, 0);
+    assert_eq!(reg(&m, DMA2), TC);
+    m.advance_with_memory(2, 10000, &mut mem).unwrap();
+    assert_eq!(mem.0[5], 0);
+    m.advance_with_memory(3, 10000, &mut mem).unwrap();
     assert_eq!(mem.0[5], 0x7b);
     assert_eq!(reg(&m, DMA2), TC | (TC << 6));
     assert_eq!(

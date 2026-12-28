@@ -11,6 +11,33 @@ mod tests {
     };
 
     #[test]
+    fn h563_boot_memory_and_identity() {
+        let t = crate::harness::TargetPreset::parse("stm32h563zi").unwrap();
+        let mut image = crate::core::tests::image(&[0xbe00]);
+        image[..4].copy_from_slice(&0x200a0000u32.to_le_bytes());
+        let mut r = t
+            .build_runtime_at(&processors(), &image, None, false, Default::default())
+            .unwrap();
+        assert!(r.irq_state(130).is_ok());
+        assert!(r.irq_state(131).is_err());
+        for a in [
+            0x20000000, 0x2003fffc, 0x20040000, 0x2004fffc, 0x20050000, 0x2009fffc, 0x40036400,
+            0x400373fc,
+        ] {
+            r.write_u32(a, a as u32).unwrap();
+            assert_eq!(r.read_u32(a).unwrap(), a as u32);
+        }
+        for a in [0x200a0000, 0x08200000, 0x40037400] {
+            assert!(r.read_u32(a).is_err());
+        }
+        for a in [0x080ffffc, 0x08100000, 0x081ffffc, 0x08fff000, 0x08fff7fc] {
+            assert_eq!(r.read_u32(a).unwrap(), u32::MAX);
+            assert!(r.write_u32(a, 0).is_err());
+        }
+        assert_eq!(r.read_u32(0x08fff80c).unwrap(), 0x00040800);
+        assert!(r.write_u32(0x08fff800, 0).is_err());
+    }
+    #[test]
     fn reference_boards_have_independent_buttons_and_the_f4_phy() {
         use crate::{fabric::digital::Level, parts::PartInput};
         for (t, key, pin, pressed) in [
@@ -315,6 +342,7 @@ mod tests {
                 16_000_000,
             ),
             (Target::Stm32u585ci, 0x200c0000, 0x410fd214, 126, 4_000_000),
+            (Target::Stm32h563zi, 0x200a0000, 0x410fd214, 131, 32_000_000),
         ] {
             // LDR r0,=CPUID; LDR r1,[r0]; LDR r0,=RAM; STR r1,[r0]; BKPT.
             let mut image = sp.to_le_bytes().to_vec();
@@ -353,6 +381,7 @@ mod tests {
 pub enum Target {
     Stm32f429zi,
     Stm32u585ci,
+    Stm32h563zi,
     Esp32s3,
 }
 impl Target {
@@ -360,6 +389,7 @@ impl Target {
         match self {
             Self::Stm32f429zi => Some(Stm32::Stm32f429zi),
             Self::Stm32u585ci => Some(Stm32::Stm32u585ci),
+            Self::Stm32h563zi => Some(Stm32::Stm32h563zi),
             Self::Esp32s3 => None,
         }
     }
@@ -385,7 +415,7 @@ impl Target {
     }
     pub fn gdb_rsp(self) -> bool {
         match self {
-            Self::Esp32s3 | Self::Stm32f429zi | Self::Stm32u585ci => true,
+            Self::Esp32s3 | Self::Stm32f429zi | Self::Stm32u585ci | Self::Stm32h563zi => true,
         }
     }
 }
@@ -393,18 +423,21 @@ impl Target {
 pub enum Stm32 {
     Stm32f429zi,
     Stm32u585ci,
+    Stm32h563zi,
 }
 impl Stm32 {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stm32f429zi => "stm32f429zi",
             Self::Stm32u585ci => "stm32u585ci",
+            Self::Stm32h563zi => "stm32h563zi",
         }
     }
     pub fn preset(self) -> crate::harness::TargetPreset {
         match self {
             Self::Stm32f429zi => crate::harness::TargetPreset::Stm32f429zi,
             Self::Stm32u585ci => crate::harness::TargetPreset::Stm32u585ci,
+            Self::Stm32h563zi => crate::harness::TargetPreset::Stm32h563zi,
         }
     }
     pub fn flash_size_kb(self) -> u16 {
@@ -414,6 +447,7 @@ impl Stm32 {
         match self {
             Self::Stm32f429zi => 8_000_000,
             Self::Stm32u585ci => 25_000_000,
+            Self::Stm32h563zi => 8_000_000,
         }
     }
     pub fn boot_alias(self) -> Option<u32> {
@@ -423,12 +457,14 @@ impl Stm32 {
         match self {
             Self::Stm32f429zi => 0x20016419,
             Self::Stm32u585ci => 0x30076482,
+            Self::Stm32h563zi => 0x10076484,
         }
     }
     pub fn uid(self) -> [u32; 3] {
         let b = match self {
             Self::Stm32f429zi => b"BoardEchoF4!",
             Self::Stm32u585ci => b"BoardEchoU5!",
+            Self::Stm32h563zi => b"BoardEchoH5!",
         };
         std::array::from_fn(|i| u32::from_le_bytes(b[4 * i..4 * i + 4].try_into().unwrap()))
     }
@@ -461,6 +497,11 @@ impl Stm32 {
                 }
                 (0x0bfa0000, 0x700, 0x7a0)
             }
+            Self::Stm32h563zi => {
+                core.map_readonly(0x08fff000, 2048, 0xff, &[])?;
+                virtual_data[14..16].copy_from_slice(&4u16.to_le_bytes());
+                (0x08fff800, 0, 12)
+            }
         };
         for (i, w) in pack
             .map_or_else(|| self.uid(), |p| p.uid)
@@ -480,6 +521,7 @@ impl Stm32 {
         let (base, size, dma) = match self {
             Self::Stm32f429zi => (0x10000000, 65536, false),
             Self::Stm32u585ci => (0x28000000, 16384, true),
+            Self::Stm32h563zi => (0x40036400, 4096, false),
         };
         crate::core::RamBank { base, size, dma }
     }
@@ -488,15 +530,31 @@ impl Stm32 {
             ram_size: match self {
                 Self::Stm32f429zi => 192 * 1024,
                 Self::Stm32u585ci => 768 * 1024,
+                Self::Stm32h563zi => 640 * 1024,
             },
             ..CortexM4Minimal::memory()
+        }
+    }
+    pub(crate) fn partitions(self) -> (&'static [u64], &'static [u64]) {
+        match self {
+            Self::Stm32h563zi => (&[1 << 20, 1 << 20], &[0x40000, 0x10000, 0x50000]),
+            _ => (&[], &[]),
         }
     }
     pub fn cpuid(self) -> u32 {
         match self {
             Self::Stm32f429zi => 0x410fc241,
             Self::Stm32u585ci => 0x410fd214,
+            Self::Stm32h563zi => 0x410fd214,
         }
+    }
+    pub(crate) fn core_features(self) -> Option<crate::arch::CoreFeatures> {
+        // Non-secure reads from Rev X, confirmed by both AP1 and Cortex-M33.
+        (self == Self::Stm32h563zi).then_some(crate::arch::CoreFeatures {
+            systick_calib: 0x001003e8,
+            pfr: [0x30, 0x200],
+            mvfr: [0x10110021, 0x11000011, 0x40],
+        })
     }
     pub fn peripherals(self) -> ChipConfig {
         let mut config = match self {
@@ -532,7 +590,29 @@ impl Stm32 {
                 c.irq_lines = 126;
                 c
             }
+            Self::Stm32h563zi => super::h563::peripherals(),
         };
+        // CMSIS SRAM banks. Unknown pack addresses share the fallback port.
+        let sizes: &[u64] = match self {
+            Self::Stm32f429zi => &[0x1c000, 0x4000, 0x10000],
+            Self::Stm32u585ci => &[0x30000, 0x10000, 0x80000],
+            Self::Stm32h563zi => self.partitions().1,
+        };
+        let memory = self.main_memory();
+        config.connections.dma_flash =
+            Some(memory.flash_base..memory.flash_base + memory.flash_size);
+        let mut base = memory.ram_base;
+        for &size in sizes {
+            config.connections.dma_ram.push(base..base + size);
+            base += size;
+        }
+        let bank = self.extra_ram();
+        if bank.dma {
+            config
+                .connections
+                .dma_ram
+                .push(bank.base..bank.base + bank.size);
+        }
         for i in &mut config.instances {
             if let ModelConfig::Rcc(p) = &mut i.model {
                 p.hse_hz = self.hse_hz().into()
@@ -547,6 +627,7 @@ impl Stm32 {
         let (base, kind) = match self {
             Self::Stm32f429zi => (0xe0042000, crate::ip::sysblock::SysKind::DbgmcuF4),
             Self::Stm32u585ci => (0xe0044000, crate::ip::sysblock::SysKind::DbgmcuU5),
+            Self::Stm32h563zi => (0x44024000, crate::ip::sysblock::SysKind::DbgmcuH5),
         };
         let mut debug = crate::ip::sysblock::SysParams::new(kind);
         debug.idcode = self.dbgmcu_idcode();

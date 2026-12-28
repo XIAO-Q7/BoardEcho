@@ -42,6 +42,7 @@ struct PinRoute(&'static str, u8, &'static str, Wire);
 pub(super) fn connect(c: &mut ChipConfig, target: Target) {
     let (parts, pins, dma) = match target {
         Target::Stm32f429zi => (tables::F4, tables::F4_PINS, tables::F4_DMA),
+        Target::Stm32h563zi => return,
         Target::Stm32u585ci => (tables::U5, tables::U5_PINS, tables::U5_DMA),
     };
     let (extra, extra_pins) = match target {

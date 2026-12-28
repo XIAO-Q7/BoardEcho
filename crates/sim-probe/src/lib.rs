@@ -552,6 +552,7 @@ enum Work {
         source: ComponentId,
         target: ComponentId,
         port: u8,
+        rising: Option<bool>,
     },
 }
 
@@ -573,8 +574,8 @@ pub struct AccelerationConfig {
     pub jit_hot_threshold: u32,
     /// Defer non-observable SPI master SCK edges and replay them lazily on boundaries/MMIO.
     pub spi_batch: bool,
-    /// Prefetch eligible linear memory-to-peripheral GPDMA source blocks and serve batched
-    /// peripherals inline.
+    /// Permit DMA-aware scheduling optimizations only at certified boundaries.
+    /// No preset permits an inline transfer past the next bus grant.
     pub dma_batch: bool,
     /// Enable transaction-level SPI delivery for point-to-point display targets (e.g. ST7789)
     /// when no pin probes or external observers are attached. Automatically falls back to
@@ -592,7 +593,7 @@ impl AccelerationConfig {
             spi_tx_fast: false,
         }
     }
-    /// Full Phase 7 bit-exact acceleration preset (tiered JIT + SPI batching + GPDMA prefetch/inline,
+    /// Full Phase 7 bit-exact acceleration preset (tiered JIT + SPI batching,
     /// preserving full per-edge `EventKind::Pin` and `EventKind::Dma` trace parity with `slow()`).
     pub const fn fast() -> Self {
         Self {
@@ -711,10 +712,17 @@ pub struct Machine {
     part_inputs: BTreeMap<(u64, u64), (board::PartId, parts::PartInput)>,
     peripheral_logs: Vec<PeripheralLog>,
     serial_inputs: BTreeMap<(u64, u64), Work>,
+    flash_due: bool,
+    deep_sleep: Option<(u32, bool)>,
+    fd_bus: Vec<ComponentId>,
+    ram_clear: u8,
+    posted_until: u64,
+    ospi: Option<ComponentId>,
+    octo_pads: &'static [(&'static str, u8, u8)],
+    xip_dirty: bool,
+    sram_wp: u64,
     reset_request: Option<crate::component::ResetCause>,
-    dma_throttle: Option<u64>,
-    dma_units: usize,
-    dma_position: u64,
+    dma_bus: dma::DmaBus,
     domains: crate::chip::connections::Domains,
     spi_ids: Vec<ComponentId>,
     components: ComponentBank,
@@ -763,7 +771,15 @@ impl Machine {
             .enumerate()
             .map(|(i, inst)| (inst.name.clone(), ComponentId(i)))
             .collect();
+        let octo_pads = config.connections.octo_pads;
+        let ospi = config
+            .instances
+            .iter()
+            .position(|p| matches!(p.model, crate::chip::ModelConfig::OctoSpi { .. }))
+            .map(ComponentId);
+        let mut dma_bus = dma::DmaBus::new(&config);
         let mut assembly = config.assemble()?;
+        dma_bus.set_masters(assembly.domains.controllers.len());
         let board = board::Board::new(&board_config, 1)?;
         let has_board = !board.parts.is_empty() || !board_config.nets.is_empty();
         let board_work = if has_board {
@@ -798,10 +814,17 @@ impl Machine {
             part_inputs: BTreeMap::new(),
             peripheral_logs: Vec::new(),
             serial_inputs: BTreeMap::new(),
+            flash_due: false,
+            deep_sleep: None,
+            fd_bus: Vec::new(),
+            ram_clear: 0,
+            posted_until: 0,
+            ospi,
+            octo_pads,
+            xip_dirty: false,
+            sram_wp: 0,
             reset_request: None,
-            dma_throttle: None,
-            dma_units: 0,
-            dma_position: 0,
+            dma_bus,
             spi_ids: assembly
                 .components
                 .iter()
@@ -1000,7 +1023,7 @@ impl Machine {
         components
             .into_iter()
             .chain(self.cpu_settle_at)
-            .chain(self.dma_throttle)
+            .chain(self.dma_bus.next)
             .chain(self.inputs.first_key_value().map(|((p, _), _)| *p))
             .chain(self.analog_inputs.first_key_value().map(|((p, _), _)| *p))
             .chain(self.serial_inputs.first_key_value().map(|((p, _), _)| *p))
@@ -1277,10 +1300,61 @@ impl Machine {
             }
         }
     }
+    fn sram_protected(&self, address: u32, width: u8) -> bool {
+        if self.sram_wp == 0 {
+            return false;
+        }
+        (address..address.saturating_add(width.into())).any(|a| {
+            (0x20040000..0x20050000).contains(&a)
+                && self.sram_wp & (1 << ((a - 0x20040000) / 1024)) != 0
+        })
+    }
+    fn octo_peer(&self, lines: u32) -> Option<board::PartId> {
+        self.pins
+            .octo_peer(self.octo_pads, &self.components, &self.board, lines)
+    }
+    fn xip_image(&self) -> Option<std::rc::Rc<Vec<u8>>> {
+        let Component::OctoSpi(x) = &self.components[self.ospi?.0] else {
+            return None;
+        };
+        let (size, lines) = x.mapped()?;
+        let image = self
+            .board
+            .get(self.octo_peer(lines)?)
+            .ok()?
+            .nor()?
+            .image()?;
+        (size == image.len() as u64).then_some(image)
+    }
     fn effects(&mut self, id: ComponentId, effects: Effects) {
+        if self.ospi.is_some()
+            && matches!(
+                self.components[id.0],
+                Component::Rcc(_) | Component::Gpio(_) | Component::OctoSpi(_)
+            )
+        {
+            self.xip_dirty = true;
+        }
+        if let Component::H5Control(c) = &mut self.components[id.0] {
+            if c.kind == crate::ip::h5_control::Kind::Ramcfg {
+                self.sram_wp = c.wp();
+                self.ram_clear |= std::mem::take(&mut c.cleared);
+            }
+        }
         self.refresh_ethernet_paths();
         self.sync_can_filters(id);
-        self.sync_adc_f4(id);
+        self.sync_adcs(id);
+        let request_lsi = match &mut self.components[id.0] {
+            Component::Iwdg(w) => w.take_lsi_request(),
+            _ => false,
+        };
+        if request_lsi {
+            for c in self.components.iter_mut() {
+                if let Component::Rcc(r) = c {
+                    r.request_watchdog_lsi(self.now);
+                }
+            }
+        }
         self.frame_effects(id);
         if let Component::Eth(eth) = &mut self.components[id.0] {
             for (at, kind) in eth.take_notes() {
@@ -1399,6 +1473,21 @@ impl Machine {
         self.pins
             .observe_monitor(id, &self.components, self.now, &mut self.soft_warnings);
         self.refresh_irqs(id);
+        if let Component::Gpdma(d) = &mut self.components[id.0] {
+            let (mut changed, flags) = d.tcf_transitions();
+            while changed != 0 {
+                let port = changed.trailing_zeros() as u8;
+                changed &= changed - 1;
+                for &(target, input) in self.triggers.targets(id, port) {
+                    self.pending.push_back(Work::Trigger {
+                        source: id,
+                        target,
+                        port: input,
+                        rising: Some(flags & (1 << port) != 0),
+                    });
+                }
+            }
+        }
         let mut pulses = match &mut self.components[id.0] {
             Component::Timer(t) => t.take_triggers(),
             _ => Vec::new(),
@@ -1417,6 +1506,7 @@ impl Machine {
                     source: id,
                     target,
                     port: input,
+                    rising: None,
                 });
             }
         }
@@ -1685,13 +1775,21 @@ impl Machine {
             self.soft_warnings
                 .record(self.now, WarningSource::Component(id), kind);
         }
+        if let Component::Timer(timer) = &self.components[id.0] {
+            if let Some(due) = timer.posted_update() {
+                self.posted_until = self.posted_until.max(due);
+            }
+        }
         self.observe_access(id, offset, Some(value), width);
         if self.cpu_active
             && self.components[id.0].dma_effect_phase() == DmaEffectPhase::CpuRetirement
         {
             self.cpu_dma_dirty = true;
         }
-        if matches!(self.components[id.0], Component::Rcc(_) | Component::Pwr(_)) {
+        if matches!(self.components[id.0], Component::Rcc(_) | Component::Pwr(_))
+            || (matches!(offset & !3, 0x24 | 0x38)
+                && matches!(&self.components[id.0], Component::System(s) if s.h5_power().is_some()))
+        {
             self.apply_domains();
         }
         if matches!(
@@ -1742,6 +1840,9 @@ impl Machine {
     /// Local reset: clear that instance's registers, IRQ source and queued work involving it.
     /// Other sources, clocks, pending deliveries and the global position are preserved.
     pub fn reset_instance(&mut self, id: ComponentId) -> Result<(), Error> {
+        if let Some(i) = self.domains.controllers.iter().position(|&c| c == id) {
+            self.dma_bus.cancel(i);
+        }
         self.components
             .get_mut(id.0)
             .ok_or(Error::UnknownComponent(id))?
@@ -1801,7 +1902,7 @@ impl Machine {
                         if self.cpu_dma_settle_at == Some(next) {
                             self.pending.push_back(Work::DmaRetirement);
                         }
-                        if self.dma_throttle == Some(next) {
+                        if self.dma_bus.next == Some(next) {
                             self.pending.push_back(Work::DmaYield);
                         }
                         let due = self.components.deadlines();
@@ -1899,6 +2000,9 @@ impl Machine {
                 Work::PartDeadline(part) => {
                     let hz = self.clock_hz();
                     let changed = self.board.get_mut(part)?.on_deadline(self.now, hz);
+                    if self.board.get(part)?.nor().is_some() {
+                        self.xip_dirty = true;
+                    }
                     self.part_effects(part, changed);
                 }
                 Work::SerialFault { component, fault } => {
@@ -1941,16 +2045,40 @@ impl Machine {
                     self.effects(component, Effects::default());
                 }
                 Work::DmaYield => {
-                    self.dma_throttle = None;
-                    self.dma_units = 0;
-                    self.dma_position = self.now;
+                    self.dma_bus.release(self.now);
                 }
                 Work::Analog { pin, value } => {
                     self.analog_values.insert(pin, value);
                 }
                 Work::Deadline(id) => {
                     self.sample_analog(id);
-                    let e = self.components[id.0].on_deadline();
+                    if matches!(self.components[id.0], Component::FdCan(_)) {
+                        self.finish_can_bus(id);
+                    }
+                    if let Component::OctoSpi(x) = &self.components[id.0] {
+                        if x.transfer_due(self.now) {
+                            let peer = self.octo_peer(x.lines());
+                            let hz = self.clock_hz();
+                            let Component::OctoSpi(x) = &mut self.components[id.0] else {
+                                unreachable!()
+                            };
+                            let nor = peer.and_then(|p| self.board.get_mut(p).ok()?.nor_mut());
+                            x.shift(self.now, hz, nor);
+                            if let Some(peer) = peer {
+                                self.part_effects(peer, false);
+                            }
+                        }
+                    }
+                    let e = if let Component::OctoSpi(x) = &mut self.components[id.0] {
+                        if x.next_deadline() == Some(self.now) {
+                            x.on_deadline()
+                        } else {
+                            Effects::default()
+                        }
+                    } else {
+                        self.components[id.0].on_deadline()
+                    };
+                    self.flash_due |= matches!(self.components[id.0], Component::FlashH5(_));
                     match &mut self.components[id.0] {
                         Component::UsartV2(u) => {
                             let out = u.take_tx();
@@ -2001,9 +2129,10 @@ impl Machine {
                     source,
                     target,
                     port,
+                    rising,
                 } => {
                     self.record(EventKind::Trigger { source, target });
-                    let e = self.components[target.0].trigger(port, self.now);
+                    let e = self.components[target.0].trigger(port, self.now, rising);
                     self.effects(target, e);
                 }
                 Work::Input { pin, drive } => {

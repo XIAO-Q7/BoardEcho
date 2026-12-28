@@ -1,5 +1,5 @@
 /** Public JSON ABI, protocol version 1. Addresses may use hexadecimal notation on input. */
-export type BuiltInTarget = 'stm32f429zi' | 'stm32u585ci' | 'esp32s3';
+export type BuiltInTarget = 'stm32f429zi' | 'stm32u585ci' | 'stm32h563zi' | 'esp32s3';
 export type Target = string;
 export type Address = string | number;
 export type Scalar = string | number | boolean;
@@ -286,10 +286,22 @@ export interface StateSnapshot {
   ips?: number;
   parts: Record<string, PartRuntimeView>;
   uart_tx: UartTxChunk[];
+  ethernet_tx?: { component: string; position: number; hex: string }[];
+  usb_in?: { component: string; endpoint: number; position: number; hex: string }[];
   diagnostics: FpDiagnostic[];
   soft_warnings: SoftWarning[];
 }
 export type Input =
+  | { kind: 'ethernet'; component: string; hex: string; fault?: 'none' | 'crc' | 'rx_er' }
+  | {
+      kind: 'usb_host';
+      component: string;
+      transaction: 'reset' | 'setup' | 'out' | 'in' | 'sof';
+      number?: number;
+      endpoint?: number;
+      data?: number[];
+      generation?: number;
+    }
   | { kind: 'part_input'; part: string; key: string; value?: Scalar }
   | { kind: 'press' | 'switch' | 'toggle_switch'; part: string; value?: boolean }
   | {
@@ -329,10 +341,12 @@ export type TranscriptEvent =
       dlc: number;
       data: number[];
     }
+  | { kind: 'ethernet'; component: string; hex: string; fault?: 'none' | 'crc' | 'rx_er' }
   | {
       kind: 'usb_host';
       component: string;
-      op: 'reset' | 'setup' | 'out' | 'in';
+      op: 'reset' | 'setup' | 'out' | 'in' | 'sof';
+      number?: number;
       endpoint?: number;
       data?: number[];
     }
@@ -396,7 +410,7 @@ export type FlashChange =
   | { action: 'erase'; offset: number }
   | { action: 'reflash' | 'factory' };
 export interface FlashMap {
-  model: 'f4' | 'u5' | 'nor';
+  model: 'f4' | 'u5' | 'h5' | 'nor';
   base: number;
   capacity: number;
   locked: boolean;

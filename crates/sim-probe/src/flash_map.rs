@@ -147,6 +147,9 @@ impl crate::Machine {
                 Component::FlashF4(f) if u64::from(f.base) == base => {
                     return Ok(("f4", f.locked(), f.units(capacity)))
                 }
+                Component::FlashH5(f) if u64::from(f.base) == base => {
+                    return Ok(("h5", f.locked(), f.units(capacity)))
+                }
                 Component::FlashU5(f) if u64::from(f.base) == base => {
                     return Ok(("u5", f.locked(), f.units(capacity)))
                 }

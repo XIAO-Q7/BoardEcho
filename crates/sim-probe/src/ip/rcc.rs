@@ -1,12 +1,19 @@
-//! F4/U5 clock trees adapted from project chip/stm32f4.rs and stm32u5.rs.
+//! F4/U5/H5 clock trees adapted from project chip/stm32f4.rs and stm32u5.rs.
 use crate::component::*;
 use std::collections::BTreeMap;
 #[cfg(test)]
 #[path = "rcc_tests.rs"]
 mod tests;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layout {
+    F4,
+    U5,
+    H5,
+}
+mod h5;
 #[derive(Clone, Copy, Debug)]
 pub struct RccParams {
-    pub u5: bool,
+    pub layout: Layout,
     pub f4_hsical: u8,
     pub hse_hz: u64,
     pub lsi_hz: f64,
@@ -16,11 +23,13 @@ pub struct RccParams {
     pub lsi_startup: u64,
     /// When true delay values are microseconds, converted at oscillator enable time.
     pub physical_startup: bool,
+    /// Permit enabling PLL1Q while PLL1P is driving SYSCLK (H563 Rev X).
+    pub live_pll_outputs: bool,
 }
 impl RccParams {
     pub fn u585() -> Self {
         Self {
-            u5: true,
+            layout: Layout::U5,
             f4_hsical: 0,
             hse_hz: 16_000_000,
             lsi_hz: 32000.0,
@@ -29,11 +38,24 @@ impl RccParams {
             pll_lock: 0,
             lsi_startup: 0,
             physical_startup: false,
+            live_pll_outputs: false,
+        }
+    }
+    pub fn h5() -> Self {
+        Self {
+            layout: Layout::H5,
+            live_pll_outputs: true,
+            hse_hz: 8_000_000,
+            hse_startup: 2,
+            pll_lock: 45,
+            lsi_startup: 80,
+            physical_startup: true,
+            ..Self::u585()
         }
     }
     pub fn f429() -> Self {
         Self {
-            u5: false,
+            layout: Layout::F4,
             hse_hz: 8_000_000,
             ..Self::u585()
         }
@@ -48,6 +70,9 @@ pub enum ClockSource {
     Msik,
     Hsi,
     Hsi48,
+    Csi,
+    Peripheral,
+    ExternalAudio,
     Hse,
     Lsi,
     Lse,
@@ -65,6 +90,9 @@ pub struct Rcc {
     regs: BTreeMap<u32, u32>,
     reset: BTreeMap<u32, u32>,
     ready: [Option<u64>; 3],
+    pending: BTreeMap<(u32, u32), u64>,
+    watchdog_lsi: bool,
+    pub(crate) backup_unlocked: bool,
 }
 const MSI_HZ: [u64; 16] = [
     48000000, 24000000, 16000000, 12000000, 4000000, 2000000, 1330000, 1000000, 3072000, 1536000,
@@ -72,14 +100,16 @@ const MSI_HZ: [u64; 16] = [
 ];
 impl Rcc {
     pub fn new(params: RccParams) -> Self {
-        let mut reset: BTreeMap<_, _> = if params.u5 {
+        let mut reset: BTreeMap<_, _> = if params.layout == Layout::H5 {
+            h5::RESET.iter()
+        } else if params.layout == Layout::U5 {
             U5_RESET.iter()
         } else {
             F4_RESET.iter()
         }
         .copied()
         .collect();
-        if !params.u5 {
+        if params.layout == Layout::F4 {
             *reset.entry(0).or_default() |= u32::from(params.f4_hsical) << 8;
         }
         Self {
@@ -88,6 +118,9 @@ impl Rcc {
             regs: reset.clone(),
             reset,
             ready: [None; 3],
+            pending: BTreeMap::new(),
+            watchdog_lsi: false,
+            backup_unlocked: false,
         }
     }
     pub(crate) fn pll_ready(&self, now: u64) -> bool {
@@ -97,11 +130,22 @@ impl Rcc {
         self.reg(enr) & (1 << bit) != 0
     }
     pub fn in_reset(&self, enr: u32, bit: u8) -> bool {
-        self.reg(enr - if self.params.u5 { 0x28 } else { 0x20 }) & (1 << bit) != 0
+        self.reg(
+            enr - if self.params.layout != Layout::F4 {
+                0x28
+            } else {
+                0x20
+            },
+        ) & (1 << bit)
+            != 0
     }
     pub fn timer_div(&self, bus: u8) -> u32 {
         let d = self.pclk_div(u32::from(bus));
-        (if self.params.u5 || self.reg(0x8c) & (1 << 24) == 0 {
+        (if match self.params.layout {
+            Layout::U5 => true,
+            Layout::F4 => self.reg(0x8c) & (1 << 24) == 0,
+            Layout::H5 => self.reg(0x1c) & (1 << 15) == 0,
+        } {
             if d == 1 {
                 1
             } else {
@@ -114,7 +158,7 @@ impl Rcc {
         }) as u32
     }
     pub fn hclk_hz(&self) -> u64 {
-        let hp = if self.params.u5 {
+        let hp = if self.params.layout != Layout::F4 {
             self.reg(0x20) & 15
         } else {
             (self.reg(8) >> 4) & 15
@@ -127,7 +171,10 @@ impl Rcc {
             }
     }
     pub fn system_hz(&self) -> u64 {
-        if self.params.u5 {
+        if self.params.layout == Layout::H5 {
+            return self.h5_sysclk();
+        }
+        if self.params.layout == Layout::U5 {
             return self.u5_sysclk_hz();
         }
         match self.reg(8) & 3 {
@@ -150,12 +197,15 @@ impl Rcc {
         }
     }
     pub fn source_hz(&self, s: ClockSource) -> f64 {
+        if self.params.layout == Layout::H5 {
+            return self.h5_source(s);
+        }
         match s {
             ClockSource::Bus(b) => self.hclk_hz() as f64 / self.pclk_div(u32::from(b)) as f64,
             ClockSource::Hclk => self.hclk_hz() as f64,
             ClockSource::Sysclk => self.system_hz() as f64,
             ClockSource::Pll(n, o) => {
-                if self.params.u5 && (1..=3).contains(&n) && o < 3 {
+                if self.params.layout != Layout::F4 && (1..=3).contains(&n) && o < 3 {
                     self.pll_hz(u32::from(n), u32::from(o))
                 } else {
                     0.0
@@ -166,6 +216,9 @@ impl Rcc {
                 ClockSource::Msik => "MSIK",
                 ClockSource::Hsi => "HSI16",
                 ClockSource::Hsi48 => "HSI48",
+                ClockSource::Csi | ClockSource::Peripheral | ClockSource::ExternalAudio => {
+                    return 0.
+                }
                 ClockSource::Hse => "HSE",
                 ClockSource::Lsi => "LSI",
                 ClockSource::Lse => "LSE",
@@ -185,17 +238,31 @@ impl Rcc {
         self.reset_cause(ResetCause::Software);
     }
     pub fn reset_cause(&mut self, cause: ResetCause) {
-        let csr = if self.params.u5 { 0xf4 } else { 0x74 };
+        let csr = if self.params.layout != Layout::F4 {
+            0xf4
+        } else {
+            0x74
+        };
         let flags = self.reg(csr);
-        let bdcr = if self.params.u5 { 0xf0 } else { 0x70 };
+        let bdcr = if self.params.layout != Layout::F4 {
+            0xf0
+        } else {
+            0x70
+        };
         let backup = self.reg(bdcr);
-        let bypass = self.reg(0) & (1 << 18);
+        let bypass = self.reg(0)
+            & match self.params.layout {
+                Layout::H5 => (1 << 18) | (1 << 20),
+                Layout::F4 => 1 << 18,
+                Layout::U5 => 0,
+            };
         self.regs = self.reset.clone();
         self.regs.insert(
             csr,
             (self.reg(csr) & 0xffffff)
                 | (flags & 0xfe000000)
                 | (1 << match cause {
+                    ResetCause::Standby => 26,
                     ResetCause::Software => 28,
                     ResetCause::IndependentWatchdog => 29,
                     ResetCause::WindowWatchdog => 30,
@@ -203,21 +270,44 @@ impl Rcc {
                 | (1 << 26),
         );
         self.regs.insert(bdcr, backup);
-        if !self.params.u5 {
-            self.regs.insert(0, self.reg(0) | bypass);
-        }
+        self.regs.insert(0, self.reg(0) | bypass);
         self.ready = [None; 3];
+        self.pending.clear();
+        self.watchdog_lsi = false;
+        self.backup_unlocked = false;
+        if self.params.layout == Layout::H5 && cause != ResetCause::Standby {
+            self.regs.insert(0xf0, backup & !(1 << 26 | 1 << 27));
+        }
     }
     pub fn rtc_clock(&self, now: u64) -> (f64, bool) {
-        let b = self.image(if self.params.u5 { 0xf0 } else { 0x70 }, now);
+        let b = self.image(
+            if self.params.layout != Layout::F4 {
+                0xf0
+            } else {
+                0x70
+            },
+            now,
+        );
         let reset = b & (1 << 16) != 0;
         if reset || b & (1 << 15) == 0 {
             return (0.0, reset);
         }
+        if self.params.layout == Layout::H5 {
+            let div = (self.reg(0x1c) >> 8) & 63;
+            return (
+                match (b >> 8) & 3 {
+                    1 => self.source_hz(ClockSource::Lse),
+                    2 => self.source_hz(ClockSource::Lsi),
+                    3 if div >= 2 => self.source_hz(ClockSource::Hse) / div as f64,
+                    _ => 0.,
+                },
+                false,
+            );
+        }
         let hz = match (b >> 8) & 3 {
             1 if b & 2 != 0 => self.params.lse_hz,
-            2 if self.params.u5 => self.osc_on("LSI"),
-            3 if self.params.u5 => self.osc_on("HSE") / 32.0,
+            2 if self.params.layout != Layout::F4 => self.osc_on("LSI"),
+            3 if self.params.layout != Layout::F4 => self.osc_on("HSE") / 32.0,
             2 if self.image(0x74, now) & 2 != 0 => self.params.lsi_hz,
             3 if self.image(0, now) & (1 << 17) != 0 => {
                 let div = (self.reg(8) >> 16) & 31;
@@ -233,7 +323,10 @@ impl Rcc {
     }
     fn image(&self, o: u32, now: u64) -> u32 {
         let v = self.reg(o);
-        if self.params.u5 {
+        if self.params.layout == Layout::H5 {
+            return v;
+        }
+        if self.params.layout != Layout::F4 {
             match o {
                 0 => {
                     let mut r = v & !0x2a022424;
@@ -333,7 +426,7 @@ impl Rcc {
     }
     /// APB prescaler (1, 2, 4, 8, 16): PPRE1/PPRE2 in CFGR2, PPRE3 in CFGR3.
     pub fn pclk_div(&self, apb: u32) -> u64 {
-        if !self.params.u5 {
+        if self.params.layout == Layout::F4 {
             let p = match apb {
                 1 => (self.reg(8) >> 10) & 7,
                 2 => (self.reg(8) >> 13) & 7,
@@ -344,6 +437,7 @@ impl Rcc {
         let p = match apb {
             1 => (self.reg(0x020) >> 4) & 7,
             2 => (self.reg(0x020) >> 8) & 7,
+            3 if self.params.layout == Layout::H5 => (self.reg(0x20) >> 12) & 7,
             3 => (self.reg(0x024) >> 4) & 7,
             _ => 0,
         };
@@ -385,7 +479,7 @@ impl Rcc {
     }
     /// Oscillator frequency when running, else 0 (ready flags follow the ON bits).
     fn osc_on(&self, s: &str) -> f64 {
-        if !self.params.u5 {
+        if self.params.layout == Layout::F4 {
             return match s {
                 "HSI16" if self.reg(0) & 1 != 0 || self.reg(8) & 3 == 0 => 16e6,
                 "HSE" if self.reg(0) & (1 << 16) != 0 => self.params.hse_hz as f64,
@@ -474,6 +568,12 @@ impl Rcc {
     }
 }
 impl MmioDevice for Rcc {
+    fn access_limitation(&self, o: u32, value: Option<u32>, a: Access) -> Option<AccessLimitation> {
+        if self.params.layout != Layout::H5 {
+            return None;
+        }
+        self.h5_limitation(o, value, a)
+    }
     fn peek(&self, o: u32, a: Access) -> Result<u32, AccessError> {
         super::access::check(o, a, 0x400)?;
         Ok(super::access::extract(
@@ -487,10 +587,17 @@ impl MmioDevice for Rcc {
     }
     fn write(&mut self, o: u32, v: u32, a: Access) -> Result<Effects, AccessError> {
         super::access::check(o, a, 0x400)?;
+        if self.params.layout == Layout::H5 {
+            return self.h5_write(o, v, a);
+        }
         self.settled = a.position;
         let v = super::access::payload(v, o, a.width);
         let o = o & !3;
-        let csr = if self.params.u5 { 0xf4 } else { 0x74 };
+        let csr = if self.params.layout != Layout::F4 {
+            0xf4
+        } else {
+            0x74
+        };
         let mut v = v;
         let delay = |n| {
             if self.params.physical_startup {
@@ -505,7 +612,7 @@ impl MmioDevice for Rcc {
             delay(self.params.pll_lock),
             delay(self.params.lsi_startup),
         );
-        if !self.params.u5 {
+        if self.params.layout == Layout::F4 {
             if o == 0 {
                 let old = self.reg(0);
                 if v & (1 << 16) == 0 {
@@ -542,7 +649,12 @@ impl MmioDevice for Rcc {
             v &= !(1 << 21);
         }
         if o == csr {
-            let clear = 1 << if self.params.u5 { 23 } else { 24 };
+            let clear = 1
+                << if self.params.layout != Layout::F4 {
+                    23
+                } else {
+                    24
+                };
             let flags = if v & clear != 0 {
                 0
             } else {
@@ -556,6 +668,9 @@ impl MmioDevice for Rcc {
 }
 impl Timed for Rcc {
     fn next_deadline(&self) -> Option<u64> {
+        if self.params.layout == Layout::H5 {
+            return self.pending.values().copied().min();
+        }
         self.ready
             .iter()
             .flatten()
@@ -566,6 +681,9 @@ impl Timed for Rcc {
     fn on_deadline(&mut self) -> Effects {
         if let Some(t) = self.next_deadline() {
             self.settled = t;
+            if self.params.layout == Layout::H5 {
+                self.h5_due(t);
+            }
         }
         Effects::default()
     }

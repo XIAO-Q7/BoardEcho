@@ -23,6 +23,8 @@ pub enum Port {
     Trigger,
     TimerOutput(u8),
     TimerInput(u8),
+    TriggerInput(u8),
+    DmaComplete(u8),
     Irq(u8),
     Line(usize),
 }
@@ -38,14 +40,14 @@ impl Port {
     pub fn pulse_output(self) -> Option<u8> {
         match self {
             Self::Update => Some(0),
-            Self::TimerOutput(n) => Some(n),
+            Self::TimerOutput(n) | Self::DmaComplete(n) => Some(n),
             _ => None,
         }
     }
     pub fn pulse_input(self) -> Option<u8> {
         match self {
             Self::Trigger => Some(0),
-            Self::TimerInput(n) => Some(n),
+            Self::TimerInput(n) | Self::TriggerInput(n) => Some(n),
             _ => None,
         }
     }

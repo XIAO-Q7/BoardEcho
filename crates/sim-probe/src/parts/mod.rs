@@ -9,6 +9,7 @@ mod generator;
 pub use generator::Generator;
 pub(crate) mod lan8742a;
 mod mpu9250;
+pub(crate) mod octo_nor;
 mod st7789;
 mod ws2812;
 pub use st7789::St7789Config;
@@ -62,6 +63,7 @@ pub enum PartModel {
     SignalGenerator(Generator),
     External(ExternalPartConfig),
     Mpu9250 { ad0: bool },
+    OctoNor,
     Lan8742a { address: u8, link_up: bool },
     St7789(St7789Config),
     Ws2812(Ws2812Config),
@@ -73,6 +75,7 @@ impl PartModel {
     pub fn pins(&self) -> &[PinDef] {
         match self {
             PartModel::External(cfg) => &cfg.plugin.pins,
+            PartModel::OctoNor => octo_nor::PINS,
             PartModel::Lan8742a { .. } => lan8742a::PINS,
             PartModel::St7789(_) => st7789::PINS,
             PartModel::Mpu9250 { .. } => mpu9250::PINS,
@@ -172,6 +175,7 @@ enum State {
     SignalGenerator,
     External(Box<External>),
     Mpu9250(mpu9250::Mpu9250),
+    OctoNor(octo_nor::Nor),
     Lan8742a(lan8742a::Lan8742a),
     St7789(Box<st7789::St7789>),
     Ws2812(ws2812::Ws2812),
@@ -234,6 +238,7 @@ impl Part {
             }
             PartModel::External(ref cfg) => State::External(Box::new(External::new(cfg, start)?)),
             PartModel::Mpu9250 { ad0 } => State::Mpu9250(mpu9250::Mpu9250::new(ad0)),
+            PartModel::OctoNor => State::OctoNor(Default::default()),
             PartModel::Lan8742a { address, link_up } => {
                 State::Lan8742a(lan8742a::Lan8742a::new(address, link_up)?)
             }
@@ -284,6 +289,8 @@ impl Part {
     pub(crate) fn clock_change(&mut self, t: u64, old: u64, new: u64) {
         if let State::External(e) = &mut self.state {
             e.clock_change(t, old, new)
+        } else if let Some(n) = self.nor_mut() {
+            n.clock(t, old, new)
         }
     }
     pub(crate) fn deadline_at_hz(&self, hz: u64) -> Option<u64> {
@@ -297,6 +304,7 @@ impl Part {
         match self.model {
             PartModel::SignalGenerator(_) => "signal_generator",
             PartModel::External(ref cfg) => &cfg.plugin.meta.id,
+            PartModel::OctoNor => "octo_nor",
             PartModel::Lan8742a { .. } => "lan8742a",
             PartModel::St7789(_) => "st7789",
             PartModel::Mpu9250 { .. } => "mpu9250",
@@ -566,8 +574,23 @@ impl Part {
             _ => Err("input is not supported by this part kind"),
         }
     }
+    pub(crate) fn nor_mut(&mut self) -> Option<&mut octo_nor::Nor> {
+        if let State::OctoNor(n) = &mut self.state {
+            Some(n)
+        } else {
+            None
+        }
+    }
+    pub(crate) fn nor(&self) -> Option<&octo_nor::Nor> {
+        if let State::OctoNor(n) = &self.state {
+            Some(n)
+        } else {
+            None
+        }
+    }
     pub fn next_deadline(&self) -> Option<u64> {
         match &self.state {
+            State::OctoNor(n) => n.due(),
             State::External(e) => e.deadline(),
             State::Ws2812(strip) => strip.deadline(),
             State::Button { next, .. } => *next,
@@ -575,6 +598,10 @@ impl Part {
         }
     }
     pub fn on_deadline(&mut self, now: u64, hz: u64) -> bool {
+        if let Some(n) = self.nor_mut() {
+            n.commit(now);
+            return false;
+        }
         if let State::External(e) = &mut self.state {
             let r = e.timer(now, hz);
             return self.plugin_effect(now, r);
@@ -674,6 +701,9 @@ impl Part {
         }
         match (&self.model, &self.state) {
             (_, State::SignalGenerator) => BTreeMap::new(),
+            (_, State::OctoNor(n)) => {
+                BTreeMap::from([("status".into(), PartValue::Int(n.status().into()))])
+            }
             (_, State::Lan8742a(phy)) => phy.view(),
             (_, State::St7789(display)) => display.view(),
             (_, State::Mpu9250(m)) => m.view(),

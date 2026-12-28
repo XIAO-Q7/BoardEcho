@@ -1,6 +1,7 @@
 //! Static pin/AF topology and digital resolution; all names disappear at assembly.
 mod board_wiring;
 mod ethernet;
+mod octo;
 use super::digital::{resolve, Drive, Level, Pull};
 use crate::board::{Board, PartId};
 use crate::diagnostics::{SoftWarningKind, SoftWarnings, WarningSource};
@@ -161,6 +162,13 @@ impl PinMux {
                     ));
                 }
                 for index in 0..16 {
+                    if config
+                        .bonded
+                        .get(&p.port)
+                        .is_some_and(|mask| mask & (1u16 << index) == 0)
+                    {
+                        continue;
+                    }
                     let id = PinId(pins.len());
                     names.insert(format!("{}.{index}", instance.name), id);
                     pins.push(Pin {
@@ -230,7 +238,12 @@ impl PinMux {
                 .ok_or_else(|| ConfigError::new(&path, "unknown GPIO pin"))?;
             let peripheral = component(&b.peripheral)
                 .ok_or_else(|| ConfigError::new(&path, "unknown peripheral"))?;
-            if b.af > 15 || !matches!(instances[peripheral.0].model, ModelConfig::Usart(_)) {
+            if b.af > 15
+                || !matches!(
+                    instances[peripheral.0].model,
+                    ModelConfig::Usart(_) | ModelConfig::UsartV2 | ModelConfig::Lpuart
+                )
+            {
                 return Err(ConfigError::new(&path, "invalid AF or non-USART endpoint"));
             }
             if !af_keys.insert((pin, b.af)) {
@@ -253,14 +266,16 @@ impl PinMux {
                 .ok_or_else(|| ConfigError::new(&path, "unknown GPIO pin"))?;
             let peripheral =
                 component(&b.peripheral).ok_or_else(|| ConfigError::new(&path, "unknown Timer"))?;
-            let ModelConfig::Timer(p) = instances[peripheral.0].model else {
-                return Err(ConfigError::new(&path, "non-Timer endpoint"));
+            let valid = match instances[peripheral.0].model {
+                ModelConfig::Timer(p) => {
+                    b.channel < p.channels
+                        && (!b.complementary
+                            || p.advanced.is_some_and(|mask| mask & (1 << b.channel) != 0))
+                }
+                ModelConfig::Lptim => b.channel < 2 && !b.complementary,
+                _ => false,
             };
-            if b.af > 15
-                || b.channel >= p.channels
-                || !af_keys.insert((pin, b.af))
-                || (b.complementary && p.advanced.is_none_or(|mask| mask & (1 << b.channel) == 0))
-            {
+            if !valid || b.af > 15 || !af_keys.insert((pin, b.af)) {
                 return Err(ConfigError::new(
                     &path,
                     "invalid or duplicate timer AF endpoint",
@@ -304,7 +319,10 @@ impl PinMux {
             let peripheral = component(&b.peripheral)
                 .ok_or_else(|| ConfigError::new(&path, "unknown Ethernet instance"))?;
             if b.af > 15
-                || !matches!(instances[peripheral.0].model, ModelConfig::Eth(_))
+                || !matches!(
+                    instances[peripheral.0].model,
+                    ModelConfig::Eth(_) | ModelConfig::EthQos
+                )
                 || !af_keys.insert((pin, b.af))
             {
                 return Err(ConfigError::new(
@@ -620,17 +638,22 @@ impl PinMux {
             None => Drive::HighZ,
             Some(OutputRoute::Uart(i)) => {
                 let b = &self.af[i];
-                let Component::Usart(u) = &components[b.peripheral.0] else {
-                    unreachable!()
-                };
-                u.tx_drive()
+                match &components[b.peripheral.0] {
+                    Component::Usart(u) => u.tx_drive(),
+                    Component::UsartV2(u) => u.tx_drive(),
+                    _ => unreachable!(),
+                }
             }
             Some(OutputRoute::Timer(i)) => {
                 let b = &self.timer_af[i];
-                let Component::Timer(t) = &components[b.peripheral.0] else {
-                    unreachable!()
+                let level = match &components[b.peripheral.0] {
+                    Component::Timer(t) => {
+                        t.output(usize::from(b.channel), b.complementary, self.now)
+                    }
+                    Component::Lptim(t) => t.output(usize::from(b.channel)),
+                    _ => unreachable!(),
                 };
-                match t.output(usize::from(b.channel), b.complementary, self.now) {
+                match level {
                     Some(true) => Drive::High,
                     Some(false) => Drive::Low,
                     None => Drive::HighZ,
@@ -1259,11 +1282,12 @@ impl PinMux {
             };
             let routed = g.mode(pin.index) == 2 && g.alternate(pin.index) == b.af;
             let delivered = if routed { level } else { Level::Floating };
-            let Component::Usart(u) = &mut components[b.peripheral.0] else {
-                unreachable!()
+            let enabled = match &components[b.peripheral.0] {
+                Component::Usart(u) => u.external_rx_enabled(),
+                Component::UsartV2(u) => u.external_rx_enabled(),
+                _ => unreachable!(),
             };
-            let unknown = (routed && u.external_rx_enabled() && delivered.as_bool().is_none())
-                .then_some(delivered);
+            let unknown = (routed && enabled && delivered.as_bool().is_none()).then_some(delivered);
             if let Some(level) = unknown.filter(|x| Some(*x) != b.warned_unknown) {
                 warnings.record(
                     now,
@@ -1297,10 +1321,11 @@ impl PinMux {
             } else {
                 Level::Conflict
             };
-            let Component::Usart(u) = &mut components[id.0] else {
-                unreachable!()
-            };
-            u.rx_level(now, level);
+            match &mut components[id.0] {
+                Component::Usart(u) => u.rx_level(now, level),
+                Component::UsartV2(u) => u.rx_level(now, level),
+                _ => unreachable!(),
+            }
             affected.push(id);
         }
         let touched: BTreeSet<_> = self
@@ -1330,6 +1355,9 @@ impl PinMux {
             timer_effects.push((id, Effects::default()));
         }
         for (id, ch) in touched {
+            if matches!(components[id.0], Component::Lptim(_)) {
+                continue;
+            }
             let input = self.timer_input_level(id, ch, components).0.as_bool();
             let Component::Timer(t) = &mut components[id.0] else {
                 unreachable!()

@@ -93,7 +93,11 @@ impl Machine {
                     u.monitor(),
                     Some(self.pins.uart_routes(id, &self.components)),
                 ),
-                Component::UsartV2(u) => (u.monitor(), None),
+                Component::UsartV2(u) => (
+                    u.monitor(),
+                    u.has_pins()
+                        .then(|| self.pins.uart_routes(id, &self.components)),
+                ),
                 _ => return None,
             };
             Some((name.as_str(), cfg, routes))

@@ -3,8 +3,23 @@ use crate::component::ComponentId;
 use crate::ip::rcc::ClockSource;
 #[derive(Clone, Debug, Default)]
 pub struct Connections {
+    pub octo_pads: &'static [(&'static str, u8, u8)],
+    /// Timer clock cycles from software UG to basic-timer UIF visibility.
+    pub basic_uif_ticks: u8,
+    /// Core clocks between exception acceptance and first handler issue.
+    pub exception_entry: u8,
+    /// Minimum issue interval per controller. Zero selects the one-HCLK minimum.
+    pub dma_grant_interval: u32,
+    /// Measured extra half HCLK per single-beat SRAM word copy (same/other bank).
+    pub dma_word_extra: [u8; 2],
+    /// Independent SRAM targets for contention, not additional memory mappings.
+    pub dma_ram: Vec<std::ops::Range<u64>>,
+    pub dma_flash: Option<std::ops::Range<u64>>,
     /// Optional address-decode aperture per instance; otherwise use the model default.
     pub window_sizes: std::collections::BTreeMap<String, u64>,
+    /// Non-contiguous M_CAN message RAM aperture per controller.
+    pub fdcan_ram: std::collections::BTreeMap<String, u64>,
+    pub adc_pair: Option<[String; 3]>,
     pub adc_f4_group: Option<AdcF4GroupBinding>,
     pub can_pairs: Vec<CanPairBinding>,
     pub rmii: Vec<RmiiBinding>,
@@ -85,6 +100,7 @@ pub struct TiClockBinding {
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Domains {
+    pub adc_pair: Option<[ComponentId; 3]>,
     pub adc_f4_group: Option<(ComponentId, [ComponentId; 3])>,
     pub can_pairs: Vec<(ComponentId, ComponentId)>,
     pub rmii: Vec<(ComponentId, ComponentId, Option<ComponentId>)>,
@@ -141,7 +157,24 @@ impl Domains {
         } else {
             None
         };
+        let adc_pair = if let Some([common, first, second]) = &c.adc_pair {
+            let ids = [id(common)?, id(first)?, id(second)?];
+            use crate::ip::adc::Sar;
+            if !matches!(instances[ids[0].0].model, ModelConfig::AdcCommon)
+                || !matches!(instances[ids[1].0].model,ModelConfig::Adc(p) if p.sar==Sar::Master12)
+                || !matches!(instances[ids[2].0].model,ModelConfig::Adc(p) if p.sar==Sar::Slave12)
+            {
+                return Err(ConfigError::new(
+                    "connections.adc_pair",
+                    "expected common and ordered SAR pair",
+                ));
+            }
+            Some(ids)
+        } else {
+            None
+        };
         let mut d = Self {
+            adc_pair,
             adc_f4_group,
             can_pairs: vec![],
             rmii: vec![],
@@ -156,6 +189,7 @@ impl Domains {
                             | ModelConfig::DmaF4
                             | ModelConfig::Dma2d
                             | ModelConfig::Eth(_)
+                            | ModelConfig::EthQos
                     )
                     .then_some(ComponentId(i))
                 })
@@ -197,18 +231,28 @@ impl Domains {
             let eth = id(&b.eth)?;
             let syscfg = id(&b.syscfg)?;
             let rcc = b.rcc.as_deref().map(id).transpose()?;
-            if !matches!(
-                instances[eth.0].model,
-                ModelConfig::Eth(crate::ip::eth_f4::PhyMode::Pins)
-            ) || !matches!(instances[syscfg.0].model, ModelConfig::Syscfg(_))
-                || rcc.is_some_and(
-                    |r| !matches!(instances[r.0].model,ModelConfig::Rcc(ref p) if !p.u5),
-                )
-                || !rmii_seen.insert(eth)
-            {
+            use crate::ip::rcc::Layout;
+            let valid = match (
+                &instances[eth.0].model,
+                &instances[syscfg.0].model,
+                rcc.map(|r| &instances[r.0].model),
+            ) {
+                (
+                    ModelConfig::Eth(crate::ip::eth_f4::PhyMode::Pins),
+                    ModelConfig::Syscfg(_),
+                    clock,
+                ) => clock.is_none_or(|m| matches!(m,ModelConfig::Rcc(p) if p.layout==Layout::F4)),
+                (
+                    ModelConfig::EthQos,
+                    ModelConfig::H5Control(crate::ip::h5_control::Kind::Sbs),
+                    Some(ModelConfig::Rcc(p)),
+                ) => p.layout == Layout::H5,
+                _ => false,
+            };
+            if !valid || !rmii_seen.insert(eth) {
                 return Err(ConfigError::new(
                     "connections.rmii",
-                    "requires unique Ethernet pins/F4 SYSCFG/F4 RCC endpoints",
+                    "requires matching Ethernet, system and clock endpoints",
                 ));
             }
             d.rmii.push((eth, syscfg, rcc));
@@ -218,15 +262,15 @@ impl Domains {
             let ctl = id(&b.controller)?;
             let src = id(&b.source)?;
             let requests = match instances[ctl.0].model {
-                ModelConfig::Gpdma { .. } => 128,
+                ModelConfig::Gpdma { .. } => 136,
                 ModelConfig::DmaF4 => 64,
                 _ => 0,
             };
             if b.request >= requests
                 || !seen.insert((ctl, b.request))
-                || !matches!(instances[src.0].model,ModelConfig::Adc(_) | ModelConfig::AdcF4 {..} | ModelConfig::Lptim | ModelConfig::HashU5 if b.port==0)
+                || !matches!(instances[src.0].model,ModelConfig::Adc(_) | ModelConfig::AdcF4 {..} | ModelConfig::Lptim | ModelConfig::OctoSpi{..} | ModelConfig::HashU5 if b.port==0)
                     && !matches!(instances[src.0].model,ModelConfig::Timer(_) if matches!(b.port,0..=4|6))
-                    && !matches!(instances[src.0].model,ModelConfig::Usart(_) | ModelConfig::AesU5 if b.port<=1)
+                    && !matches!(instances[src.0].model,ModelConfig::Cordic|ModelConfig::Fmac|ModelConfig::Usart(_) | ModelConfig::AesU5 | ModelConfig::Dac{v1:false,..} if b.port<=1)
                     && !matches!(instances[src.0].model,ModelConfig::SpiV1|ModelConfig::SpiV2{..} if b.port<=1)
                     && !matches!(instances[src.0].model,ModelConfig::I2c | ModelConfig::I2cV1 if b.port<=1)
                     && !matches!(instances[src.0].model,ModelConfig::UsartV2 | ModelConfig::Lpuart if b.port<=1)
@@ -263,6 +307,9 @@ impl Domains {
                         | ModelConfig::OtgFsU5
                         | ModelConfig::SpiV2 { .. }
                         | ModelConfig::I2c
+                        | ModelConfig::OctoSpi { .. }
+                        | ModelConfig::UsbDrd
+                        | ModelConfig::Rng(_)
                         | ModelConfig::Lptim
                         | ModelConfig::Lpuart
                         | ModelConfig::UsartV2
@@ -353,14 +400,28 @@ impl Domains {
             let rcc = id(&b.rcc)?;
             let pwr = id(&b.pwr)?;
             let rtc = id(&b.rtc)?;
-            let u5 = matches!(
-                instances[rtc.0].model,
-                ModelConfig::RtcU5 | ModelConfig::Tamp
-            );
-            if !matches!(instances[rcc.0].model,ModelConfig::Rcc(p) if p.u5 == u5)
-                || !matches!(instances[pwr.0].model,ModelConfig::Pwr {u5: p,..} if p == u5)
-                || !(u5 || matches!(instances[rtc.0].model, ModelConfig::Rtc))
-            {
+            use crate::ip::{rcc::Layout, sysblock::SysKind};
+            let valid = match (
+                &instances[rcc.0].model,
+                &instances[pwr.0].model,
+                &instances[rtc.0].model,
+            ) {
+                (
+                    ModelConfig::Rcc(p),
+                    ModelConfig::System(s),
+                    ModelConfig::RtcH5 | ModelConfig::Tamp,
+                ) => p.layout == Layout::H5 && s.kind == SysKind::PwrH5,
+                (
+                    ModelConfig::Rcc(p),
+                    ModelConfig::Pwr { u5: true, .. },
+                    ModelConfig::RtcU5 | ModelConfig::Tamp,
+                ) => p.layout == Layout::U5,
+                (ModelConfig::Rcc(p), ModelConfig::Pwr { u5: false, .. }, ModelConfig::Rtc) => {
+                    p.layout == Layout::F4
+                }
+                _ => false,
+            };
+            if !valid {
                 return Err(ConfigError::new(
                     "connections.rtc",
                     "matching RCC, PWR and backup-domain endpoints required",
